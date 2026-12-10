@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Roozchin</string>
+    <string name="notification_channel_reminders_name">Task Reminders</string>
+    <string name="notification_channel_reminders_desc">Local reminders for scheduled tasks and due times</string>
+</resources>

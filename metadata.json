@@ -1,0 +1,6 @@
+{
+  "name": "Roozchin",
+  "description": "روزچین | Offline-first daily tasks, Jalali & Gregorian calendar, and goal tracking",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

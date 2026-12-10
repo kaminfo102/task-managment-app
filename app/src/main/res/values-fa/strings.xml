@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">روزچین</string>
+    <string name="notification_channel_reminders_name">یادآوری کارها</string>
+    <string name="notification_channel_reminders_desc">یادآورهای محلی برای کارهای زمان‌بندی‌شده</string>
+</resources>

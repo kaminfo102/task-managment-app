@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "CloudUserProfile": {
+      "title": "CloudUserProfile",
+      "description": "Authenticated user's profile and portable appearance preferences stored privately at /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching request.auth.uid."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name (0..80 chars)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Gmail/email address (<= 160 chars)."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional verified phone number (<= 32 chars)."
+        },
+        "roleTitle": {
+          "type": "string",
+          "description": "Optional role or headline (<= 80 chars)."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional user bio (<= 300 chars)."
+        },
+        "avatarColorIndex": {
+          "type": "integer",
+          "description": "Avatar badge palette index (0..10)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["FA", "EN"],
+          "description": "Preferred UI language."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["LIGHT", "DARK", "SYSTEM"],
+          "description": "Preferred app theme mode."
+        },
+        "accentPalette": {
+          "type": "string",
+          "enum": ["MINT", "INDIGO", "TEAL", "CORAL", "AMBER"],
+          "description": "Preferred accent palette."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "avatarColorIndex", "language", "themeMode", "accentPalette", "createdAt", "updatedAt"]
+    },
+    "CloudTask": {
+      "title": "CloudTask",
+      "description": "User-owned task synced under /users/{userId}/tasks/{taskId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Task title (1..200 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Task notes/description (0..2000 chars)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "IN_PROGRESS", "COMPLETED", "ARCHIVED", "TRASHED"],
+          "description": "Current task workflow status."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"],
+          "description": "Task priority level."
+        },
+        "dueEpochDay": {
+          "type": "integer",
+          "description": "Optional UTC civil epochDay."
+        },
+        "dueTimeMinutes": {
+          "type": "integer",
+          "description": "Optional local time of day in minutes (0..1439)."
+        },
+        "goalId": {
+          "type": "string",
+          "description": "Optional linked Goal document ID."
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "description": "Optional estimated effort in minutes (1..1440)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "description", "status", "priority", "createdAt", "updatedAt"]
+    },
+    "CloudGoal": {
+      "title": "CloudGoal",
+      "description": "User-owned long-term goal synced under /users/{userId}/goals/{goalId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Goal title (1..160 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Goal description (0..1000 chars)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Goal category label (0..80 chars)."
+        },
+        "progressMode": {
+          "type": "string",
+          "enum": ["MILESTONES", "LINKED_TASKS", "MANUAL"],
+          "description": "How progress fraction is calculated."
+        },
+        "manualProgress": {
+          "type": "number",
+          "description": "Manual progress value between 0.0 and 1.0."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "description", "category", "progressMode", "manualProgress", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/CloudUserProfile"
+      },
+      "description": "Authenticated user's private profile and preferences."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": {
+        "$ref": "#/entities/CloudTask"
+      },
+      "description": "Authenticated user's synced tasks."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": {
+        "$ref": "#/entities/CloudGoal"
+      },
+      "description": "Authenticated user's synced goals."
+    }
+  }
+}

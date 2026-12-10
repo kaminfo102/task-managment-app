@@ -1,0 +1,519 @@
+package com.example.ui.components
+
+import android.app.Activity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import com.example.core.cloud.CloudAuthManager
+import com.example.core.cloud.CloudSyncUiState
+import com.example.core.cloud.PhoneVerificationResult
+import com.example.core.date.PersianDigits
+import com.example.core.l10n.LocalAppLanguage
+import com.example.core.l10n.LocalAppStrings
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.PhoneAuthProvider
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun AccountAuthDialog(
+    currentUser: FirebaseUser?,
+    cloudState: CloudSyncUiState?,
+    isCloudBusy: Boolean,
+    isDriveBusy: Boolean,
+    onSuppressNextAutoLock: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    onSignedIn: (FirebaseUser) -> Unit,
+    onSyncToCloud: () -> Unit,
+    onPullFromCloud: () -> Unit,
+    onDriveUpload: () -> Unit,
+    onDriveRestore: () -> Unit,
+    onSignOut: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val lang = LocalAppLanguage.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    var authTab by remember { mutableIntStateOf(0) } // 0 = Gmail, 1 = Phone OTP
+    var isAuthLoading by remember { mutableStateOf(false) }
+    var phoneInput by remember { mutableStateOf("") }
+    var otpCode by remember { mutableStateOf("") }
+    var verificationId by remember { mutableStateOf<String?>(null) }
+    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
+    var resendCooldown by remember { mutableIntStateOf(0) }
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(resendCooldown) {
+        if (resendCooldown > 0) {
+            delay(1000L)
+            resendCooldown--
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = if (currentUser != null) Icons.Default.CloudSync else Icons.Default.AccountCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = {
+            Text(
+                text = strings.accountCloudTitle,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (currentUser == null) {
+                    Text(
+                        text = strings.accountCloudSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = authTab == 0,
+                            onClick = { authTab = 0; authError = null },
+                            label = { Text(strings.authGoogleTab, maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.Email, null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f).testTag("auth_tab_google"),
+                        )
+                        FilterChip(
+                            selected = authTab == 1,
+                            onClick = { authTab = 1; authError = null },
+                            label = { Text(strings.authPhoneTab, maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.PhoneAndroid, null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f).testTag("auth_tab_phone"),
+                        )
+                    }
+
+                    if (authTab == 0) {
+                        Button(
+                            onClick = {
+                                val activity = context as? Activity
+                                if (activity == null) {
+                                    authError = "Activity context required"
+                                    return@Button
+                                }
+                                authError = null
+                                isAuthLoading = true
+                                onSuppressNextAutoLock()
+                                CloudAuthManager.onGoogleSignInClicked(
+                                    activity = activity,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = { user ->
+                                        isAuthLoading = false
+                                        onShowMessage(strings.authSignedInSuccessMsg)
+                                        onSignedIn(user)
+                                    },
+                                    onAuthError = { msg ->
+                                        isAuthLoading = false
+                                        authError = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isAuthLoading = false
+                                    },
+                                )
+                            },
+                            enabled = !isAuthLoading,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("google_sign_in_btn"),
+                        ) {
+                            if (isAuthLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Icon(Icons.Default.Email, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.authSignInWithGoogle)
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = phoneInput,
+                            onValueChange = { phoneInput = it; authError = null },
+                            label = { Text(strings.authPhoneLabel) },
+                            placeholder = { Text(strings.authPhoneHint) },
+                            leadingIcon = { Icon(Icons.Default.PhoneAndroid, null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("phone_auth_input"),
+                        )
+
+                        if (verificationId == null) {
+                            Button(
+                                onClick = {
+                                    val activity = context as? Activity ?: return@Button
+                                    authError = null
+                                    isAuthLoading = true
+                                    onSuppressNextAutoLock()
+                                    CloudAuthManager.startPhoneVerification(
+                                        activity = activity,
+                                        rawPhone = phoneInput,
+                                        scope = scope,
+                                    ) { result ->
+                                        isAuthLoading = false
+                                        when (result) {
+                                            is PhoneVerificationResult.CodeSent -> {
+                                                verificationId = result.verificationId
+                                                resendToken = result.resendToken
+                                                resendCooldown = 60
+                                                onShowMessage(strings.authOtpSentMsg)
+                                            }
+                                            is PhoneVerificationResult.AutoVerified -> {
+                                                val u = result.user
+                                                if (u != null) {
+                                                    onShowMessage(strings.authSignedInSuccessMsg)
+                                                    onSignedIn(u)
+                                                }
+                                            }
+                                            is PhoneVerificationResult.Failed -> {
+                                                authError = if (result.message == "INVALID_PHONE") {
+                                                    strings.authInvalidPhoneMsg
+                                                } else {
+                                                    result.message
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !isAuthLoading && phoneInput.isNotBlank(),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("send_otp_btn"),
+                            ) {
+                                if (isAuthLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Sms, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(strings.authSendOtp)
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = otpCode,
+                                onValueChange = { otpCode = it.take(8); authError = null },
+                                label = { Text(strings.authOtpCodeLabel) },
+                                leadingIcon = { Icon(Icons.Default.Key, null) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("otp_code_input"),
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val vid = verificationId ?: return@Button
+                                        if (otpCode.trim().length < 4) {
+                                            authError = strings.authInvalidOtpMsg
+                                            return@Button
+                                        }
+                                        authError = null
+                                        isAuthLoading = true
+                                        scope.launch {
+                                            val res = CloudAuthManager.verifyPhoneOtp(vid, otpCode)
+                                            isAuthLoading = false
+                                            res.onSuccess { user ->
+                                                onShowMessage(strings.authSignedInSuccessMsg)
+                                                onSignedIn(user)
+                                            }.onFailure { err ->
+                                                authError = err.localizedMessage ?: strings.authInvalidOtpMsg
+                                            }
+                                        }
+                                    },
+                                    enabled = !isAuthLoading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).testTag("verify_otp_btn"),
+                                ) {
+                                    Text(strings.authVerifyOtp)
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val activity = context as? Activity ?: return@OutlinedButton
+                                        isAuthLoading = true
+                                        CloudAuthManager.startPhoneVerification(
+                                            activity = activity,
+                                            rawPhone = phoneInput,
+                                            resendToken = resendToken,
+                                            scope = scope,
+                                        ) { result ->
+                                            isAuthLoading = false
+                                            if (result is PhoneVerificationResult.CodeSent) {
+                                                verificationId = result.verificationId
+                                                resendToken = result.resendToken
+                                                resendCooldown = 60
+                                                onShowMessage(strings.authOtpSentMsg)
+                                            } else if (result is PhoneVerificationResult.Failed) {
+                                                authError = result.message
+                                            }
+                                        }
+                                    },
+                                    enabled = !isAuthLoading && resendCooldown == 0,
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    val cooldownText = if (resendCooldown > 0) {
+                                        "${PersianDigits.formatNumber(resendCooldown, lang)}s"
+                                    } else {
+                                        strings.authResendOtp
+                                    }
+                                    Text(cooldownText, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+
+                    if (!authError.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(
+                                text = authError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            )
+                        }
+                    }
+                } else {
+                    // Signed-In Account & Cloud Dashboard
+                    val identityLabel = currentUser.email?.takeIf { it.isNotBlank() }
+                        ?: currentUser.phoneNumber?.takeIf { it.isNotBlank() }
+                        ?: currentUser.displayName?.takeIf { it.isNotBlank() }
+                        ?: currentUser.uid.take(12)
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = currentUser.displayName?.takeIf { it.isNotBlank() } ?: identityLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = identityLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    when (cloudState) {
+                        is CloudSyncUiState.Ready -> {
+                            Text(
+                                text = String.format(
+                                    strings.cloudLastSyncTasksGoalsFormat,
+                                    cloudState.cloudTaskCount,
+                                    cloudState.cloudGoalCount,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        is CloudSyncUiState.Error -> {
+                            Text(
+                                text = cloudState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        else -> Unit
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = onSyncToCloud,
+                            enabled = !isCloudBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("cloud_sync_now_btn"),
+                        ) {
+                            if (isCloudBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Icon(Icons.Default.CloudUpload, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.cloudSyncNow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onPullFromCloud,
+                            enabled = !isCloudBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("cloud_pull_btn"),
+                        ) {
+                            Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.cloudRestoreFromCloud, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    Text(
+                        text = strings.driveBackupTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = onDriveUpload,
+                            enabled = !isDriveBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("drive_upload_btn"),
+                        ) {
+                            if (isDriveBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Icon(Icons.Default.Backup, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(strings.driveUploadBackup, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onDriveRestore,
+                            enabled = !isDriveBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("drive_restore_btn"),
+                        ) {
+                            Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(strings.driveRestoreBackup, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("sign_out_btn"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Logout, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(strings.authSignOut)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.close)
+            }
+        },
+    )
+}

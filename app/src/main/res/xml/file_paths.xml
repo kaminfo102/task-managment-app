@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path
+        name="attachments"
+        path="attachments/" />
+    <files-path
+        name="sounds"
+        path="sounds/" />
+    <cache-path
+        name="backup_share"
+        path="backup_share/" />
+</paths>
