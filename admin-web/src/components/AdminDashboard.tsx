@@ -413,14 +413,25 @@ export default function AdminDashboard() {
 
         {/* Card 2: SMS.ir Settings */}
         <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex items-center gap-2.5">
-            <MessageSquareCode className="h-5 w-5 text-emerald-600" />
-            <h2 className="text-base font-bold">پیکربندی سامانه پیامک sms.ir</h2>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <MessageSquareCode className="h-5 w-5 text-emerald-600" />
+              <h2 className="text-base font-bold">پیکربندی جامع سامانه پیامک sms.ir</h2>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                config.phoneOtpEnabled
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                  : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+              }`}
+            >
+              {config.phoneOtpEnabled ? "فعال در اپ" : "غیرفعال"}
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                 عنوان قالب (Template Name)
               </label>
               <input
@@ -428,12 +439,12 @@ export default function AdminDashboard() {
                 dir="ltr"
                 value={config.smsTemplateName}
                 onChange={(e) => updateField("smsTemplateName", e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                 کد قالب (Template ID)
               </label>
               <input
@@ -445,27 +456,127 @@ export default function AdminDashboard() {
                 onChange={(e) =>
                   updateField("smsTemplateId", Number(e.target.value) || 0)
                 }
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                نام پارامتر کد در قالب sms.ir
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                نام پارامتر کد (Parameter Name)
               </label>
               <input
                 type="text"
                 dir="ltr"
                 value={config.smsOtpParamName}
                 onChange={(e) => updateField("smsOtpParamName", e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                تعداد ارقام کد (۴ تا ۸ رقم)
+              </label>
+              <input
+                type="number"
+                dir="ltr"
+                min={4}
+                max={8}
+                value={config.smsOtpLength}
+                onChange={(e) =>
+                  updateField("smsOtpLength", Number(e.target.value) || 6)
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                اعتبار کد (ثانیه: ۶۰ تا ۹۰۰)
+              </label>
+              <input
+                type="number"
+                dir="ltr"
+                min={60}
+                max={900}
+                value={config.smsOtpExpirySeconds}
+                onChange={(e) =>
+                  updateField("smsOtpExpirySeconds", Number(e.target.value) || 180)
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                تاخیر ارسال مجدد (ثانیه: ۱۵ تا ۳۰۰)
+              </label>
+              <input
+                type="number"
+                dir="ltr"
+                min={15}
+                max={300}
+                value={config.smsResendCooldownSeconds}
+                onChange={(e) =>
+                  updateField(
+                    "smsResendCooldownSeconds",
+                    Number(e.target.value) || 60
+                  )
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                حداکثر تلاش مجاز ورود کد (۱ تا ۱۰)
+              </label>
+              <input
+                type="number"
+                dir="ltr"
+                min={1}
+                max={10}
+                value={config.smsMaxAttempts}
+                onChange={(e) =>
+                  updateField("smsMaxAttempts", Number(e.target.value) || 5)
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                آدرس وب‌سرویس HTTPS
+              </label>
+              <input
+                type="url"
+                dir="ltr"
+                value={config.smsGatewayUrl}
+                onChange={(e) => updateField("smsGatewayUrl", e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                پیام سفارشی هنگام غیرفعال بودن پیامک (اختیاری)
+              </label>
+              <input
+                type="text"
+                maxLength={300}
+                placeholder="مثال: ورود با پیامک موقتاً غیرفعال است؛ از جیمیل استفاده کنید."
+                value={config.smsDisabledMessage}
+                onChange={(e) =>
+                  updateField("smsDisabledMessage", e.target.value)
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
           </div>
 
           <p className="mt-4 rounded-xl bg-emerald-50/80 p-3 text-xs leading-5 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-            نکته امنیتی: کلید محرمانه <code className="font-mono">SMS_IR_API_KEY</code>{" "}
-            هرگز در Firestore یا کد وب ذخیره نمی‌شود و امن در بخش Secrets اپلیکیشن اندروید باقی می‌ماند.
+            همه تغییرات فوق بلافاصله و به‌صورت آنلاین در اپلیکیشن اندروید اعمال می‌شوند. کلید محرمانه{" "}
+            <code className="font-mono">SMS_IR_API_KEY</code> برای امنیت در بخش Secrets اندروید باقی می‌ماند.
           </p>
         </section>
 

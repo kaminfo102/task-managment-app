@@ -294,6 +294,12 @@ test("RemoteAppConfig (/app_config/settings): only verified admin writes; client
     smsTemplateId: 759122,
     smsTemplateName: "ksmk-otp",
     smsOtpParamName: "Code",
+    smsOtpLength: 6,
+    smsOtpExpirySeconds: 180,
+    smsResendCooldownSeconds: 60,
+    smsMaxAttempts: 5,
+    smsGatewayUrl: "https://api.sms.ir/v1/send/verify",
+    smsDisabledMessage: "",
     cloudSyncEnabled: true,
     driveBackupEnabled: true,
     maintenanceMode: false,
@@ -332,11 +338,16 @@ test("RemoteAppConfig (/app_config/settings): only verified admin writes; client
   await assertSucceeds(unauthDb.collection("app_config").doc("settings").get());
   await assertSucceeds(regularUserDb.collection("app_config").doc("settings").get());
 
-  // Verified admin partial update succeeds
+  // Verified admin partial update succeeds (including expanded SMS settings)
   await assertSucceeds(
     adminDb.collection("app_config").doc("settings").update({
       phoneOtpEnabled: false,
       smsTemplateId: 880111,
+      smsOtpLength: 5,
+      smsOtpExpirySeconds: 240,
+      smsResendCooldownSeconds: 90,
+      smsMaxAttempts: 3,
+      smsDisabledMessage: "سرویس پیامک در حال بروزرسانی است",
       updatedBy: adminEmail,
       updatedAt: new Date(Date.now() - 500),
     })
@@ -351,7 +362,7 @@ test("RemoteAppConfig (/app_config/settings): only verified admin writes; client
     })
   );
 
-  // Admin rejects ghost fields, negative smsTemplateId, and delete
+  // Admin rejects ghost fields, negative smsTemplateId, out-of-bounds OTP length, insecure http:// gateway, and delete
   await assertFails(
     adminDb.collection("app_config").doc("settings").update({
       smsIrApiKeySecret: "must_never_be_stored",
@@ -362,6 +373,20 @@ test("RemoteAppConfig (/app_config/settings): only verified admin writes; client
   await assertFails(
     adminDb.collection("app_config").doc("settings").update({
       smsTemplateId: 0,
+      updatedBy: adminEmail,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("settings").update({
+      smsOtpLength: 2,
+      updatedBy: adminEmail,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("settings").update({
+      smsGatewayUrl: "http://api.sms.ir/v1/send/verify",
       updatedBy: adminEmail,
       updatedAt: new Date(Date.now() - 500),
     })

@@ -20,19 +20,23 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -75,6 +79,9 @@ fun AccountAuthDialog(
     verifiedPhone: String,
     smsIrOtpManager: SmsIrOtpManager,
     remoteConfig: RemoteAppConfig = RemoteAppConfig(),
+    isOnline: Boolean = true,
+    isConfigSyncedFromServer: Boolean = false,
+    onRefreshRemoteConfig: () -> Unit = {},
     cloudState: CloudSyncUiState?,
     isCloudBusy: Boolean,
     isDriveBusy: Boolean,
@@ -106,6 +113,13 @@ fun AccountAuthDialog(
     var authError by remember { mutableStateOf<String?>(null) }
 
     val isSignedInAny = currentUser != null || verifiedPhone.isNotBlank()
+    val expectedOtpLength = remoteConfig.smsOtpLength.toInt().coerceIn(4, 8)
+
+    LaunchedEffect(isOnline) {
+        if (isOnline) {
+            onRefreshRemoteConfig()
+        }
+    }
 
     LaunchedEffect(remoteConfig.googleSignInEnabled, remoteConfig.phoneOtpEnabled) {
         if (authTab == 0 && !remoteConfig.googleSignInEnabled && remoteConfig.phoneOtpEnabled) {
@@ -123,6 +137,10 @@ fun AccountAuthDialog(
     }
 
     fun triggerGoogleSignIn() {
+        if (!isOnline) {
+            authError = strings.noInternetActionError
+            return
+        }
         val activity = context as? Activity
         if (activity == null) {
             authError = "Activity context required"
@@ -151,8 +169,12 @@ fun AccountAuthDialog(
     }
 
     fun triggerSmsIrOtpSend() {
+        if (!isOnline) {
+            authError = strings.noInternetActionError
+            return
+        }
         if (!remoteConfig.phoneOtpEnabled) {
-            authError = strings.authMethodDisabledByAdmin
+            authError = remoteConfig.smsDisabledMessage.ifBlank { strings.authMethodDisabledByAdmin }
             return
         }
         authError = null
@@ -162,12 +184,16 @@ fun AccountAuthDialog(
                 rawPhone = phoneInput,
                 templateIdOverride = remoteConfig.smsTemplateId.toInt(),
                 otpParamNameOverride = remoteConfig.smsOtpParamName,
+                otpLengthOverride = expectedOtpLength,
+                otpExpirySecondsOverride = remoteConfig.smsOtpExpirySeconds.toInt(),
+                maxAttemptsOverride = remoteConfig.smsMaxAttempts.toInt(),
+                gatewayUrlOverride = remoteConfig.smsGatewayUrl,
             )
             isAuthLoading = false
             when (res) {
                 is SmsIrSendResult.Sent -> {
                     verificationId = res.verificationId
-                    resendCooldown = 60
+                    resendCooldown = remoteConfig.smsResendCooldownSeconds.toInt().coerceIn(15, 300)
                     onShowMessage(strings.authOtpSentMsg)
                 }
                 SmsIrSendResult.InvalidPhone -> {
@@ -175,6 +201,9 @@ fun AccountAuthDialog(
                 }
                 SmsIrSendResult.MissingApiKey -> {
                     authError = strings.smsIrMissingKeyMsg
+                }
+                SmsIrSendResult.NoInternet -> {
+                    authError = strings.noInternetActionError
                 }
                 is SmsIrSendResult.Failed -> {
                     authError = res.message
@@ -206,6 +235,32 @@ fun AccountAuthDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (!isOnline) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("auth_offline_warning"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WifiOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = strings.noInternetActionError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+
                 if (!isSignedInAny) {
                     Text(
                         text = strings.accountCloudSubtitle,
@@ -273,18 +328,80 @@ fun AccountAuthDialog(
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Text(
-                                    text = strings.authMethodDisabledByAdmin,
+                                    text = remoteConfig.smsDisabledMessage.ifBlank { strings.authMethodDisabledByAdmin },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(10.dp),
                                 )
                             }
                         } else {
-                            Text(
-                                text = "${strings.smsIrTemplateNote} (${remoteConfig.smsTemplateName} • #${remoteConfig.smsTemplateId})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isConfigSyncedFromServer) Icons.Default.CloudDone else Icons.Default.WifiOff,
+                                                contentDescription = null,
+                                                tint = if (isConfigSyncedFromServer) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Text(
+                                                text = if (isConfigSyncedFromServer) {
+                                                    strings.remoteConfigSyncedOnlineLabel
+                                                } else {
+                                                    strings.remoteConfigOfflineCacheLabel
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isConfigSyncedFromServer) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                            )
+                                        }
+                                        Text(
+                                            text = "${remoteConfig.smsTemplateName} • #${remoteConfig.smsTemplateId} (${PersianDigits.formatNumber(expectedOtpLength, lang)}x)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (!isOnline) {
+                                                authError = strings.noInternetActionError
+                                            } else {
+                                                authError = null
+                                                onRefreshRemoteConfig()
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("refresh_sms_config_btn"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = strings.refreshRemoteConfigLabel,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = phoneInput,
@@ -305,93 +422,83 @@ fun AccountAuthDialog(
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth().testTag("send_otp_btn"),
                                 ) {
-                                if (isAuthLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Sms, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(strings.authSendOtp)
-                                }
-                            }
-                        } else {
-                            OutlinedTextField(
-                                value = otpCode,
-                                onValueChange = { otpCode = it.take(8); authError = null },
-                                label = { Text(strings.authOtpCodeLabel) },
-                                leadingIcon = { Icon(Icons.Default.Key, null) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().testTag("otp_code_input"),
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Button(
-                                    onClick = {
-                                        val vid = verificationId ?: return@Button
-                                        authError = null
-                                        when (val verifyRes = smsIrOtpManager.verifyOtp(vid, otpCode)) {
-                                            is SmsIrVerifyResult.Verified -> {
-                                                onShowMessage(strings.authSignedInSuccessMsg)
-                                                onPhoneSignedIn(verifyRes.normalizedMobile)
-                                            }
-                                            SmsIrVerifyResult.InvalidCode -> {
-                                                authError = strings.authInvalidOtpMsg
-                                            }
-                                            SmsIrVerifyResult.ExpiredOrMissing -> {
-                                                verificationId = null
-                                                otpCode = ""
-                                                authError = strings.smsIrOtpExpiredMsg
-                                            }
-                                            SmsIrVerifyResult.TooManyAttempts -> {
-                                                verificationId = null
-                                                otpCode = ""
-                                                authError = strings.smsIrTooManyAttemptsMsg
-                                            }
-                                        }
-                                    },
-                                    enabled = !isAuthLoading && otpCode.trim().length >= 4,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f).testTag("verify_otp_btn"),
-                                ) {
-                                    Text(strings.authVerifyOtp)
-                                }
-
-                                OutlinedButton(
-                                    onClick = { triggerSmsIrOtpSend() },
-                                    enabled = !isAuthLoading && resendCooldown == 0,
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    val cooldownText = if (resendCooldown > 0) {
-                                        "${PersianDigits.formatNumber(resendCooldown, lang)}s"
+                                    if (isAuthLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
                                     } else {
-                                        strings.authResendOtp
+                                        Icon(Icons.Default.Sms, null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(strings.authSendOtp)
                                     }
-                                    Text(cooldownText, maxLines = 1)
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    value = otpCode,
+                                    onValueChange = { raw ->
+                                        otpCode = raw.filter { it.isDigit() || it in '۰'..'۹' || it in '٠'..'٩' }
+                                            .take(expectedOtpLength)
+                                        authError = null
+                                    },
+                                    label = { Text(strings.authOtpCodeLabel) },
+                                    leadingIcon = { Icon(Icons.Default.Key, null) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("otp_code_input"),
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            val vid = verificationId ?: return@Button
+                                            authError = null
+                                            when (val verifyRes = smsIrOtpManager.verifyOtp(vid, otpCode)) {
+                                                is SmsIrVerifyResult.Verified -> {
+                                                    onShowMessage(strings.authSignedInSuccessMsg)
+                                                    onPhoneSignedIn(verifyRes.normalizedMobile)
+                                                }
+                                                SmsIrVerifyResult.InvalidCode -> {
+                                                    authError = strings.authInvalidOtpMsg
+                                                }
+                                                SmsIrVerifyResult.ExpiredOrMissing -> {
+                                                    verificationId = null
+                                                    otpCode = ""
+                                                    authError = strings.smsIrOtpExpiredMsg
+                                                }
+                                                SmsIrVerifyResult.TooManyAttempts -> {
+                                                    verificationId = null
+                                                    otpCode = ""
+                                                    authError = strings.smsIrTooManyAttemptsMsg
+                                                }
+                                            }
+                                        },
+                                        enabled = !isAuthLoading && otpCode.trim().length >= expectedOtpLength,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f).testTag("verify_otp_btn"),
+                                    ) {
+                                        Text(strings.authVerifyOtp)
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { triggerSmsIrOtpSend() },
+                                        enabled = !isAuthLoading && resendCooldown == 0,
+                                        shape = RoundedCornerShape(12.dp),
+                                    ) {
+                                        val cooldownText = if (resendCooldown > 0) {
+                                            "${PersianDigits.formatNumber(resendCooldown, lang)}s"
+                                        } else {
+                                            strings.authResendOtp
+                                        }
+                                        Text(cooldownText, maxLines = 1)
+                                    }
                                 }
                             }
-                        }
-                        }
-                    }
-
-                    if (!authError.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(10.dp),
-                        ) {
-                            Text(
-                                text = authError.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                            )
                         }
                     }
                 } else {
@@ -471,7 +578,13 @@ fun AccountAuthDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Button(
-                                    onClick = onSyncToCloud,
+                                    onClick = {
+                                        if (!isOnline) authError = strings.noInternetActionError
+                                        else {
+                                            authError = null
+                                            onSyncToCloud()
+                                        }
+                                    },
                                     enabled = !isCloudBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f).testTag("cloud_sync_now_btn"),
@@ -489,7 +602,13 @@ fun AccountAuthDialog(
                                     }
                                 }
                                 OutlinedButton(
-                                    onClick = onPullFromCloud,
+                                    onClick = {
+                                        if (!isOnline) authError = strings.noInternetActionError
+                                        else {
+                                            authError = null
+                                            onPullFromCloud()
+                                        }
+                                    },
                                     enabled = !isCloudBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f).testTag("cloud_pull_btn"),
@@ -521,7 +640,13 @@ fun AccountAuthDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Button(
-                                    onClick = onDriveUpload,
+                                    onClick = {
+                                        if (!isOnline) authError = strings.noInternetActionError
+                                        else {
+                                            authError = null
+                                            onDriveUpload()
+                                        }
+                                    },
                                     enabled = !isDriveBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f).testTag("drive_upload_btn"),
@@ -539,7 +664,13 @@ fun AccountAuthDialog(
                                     }
                                 }
                                 OutlinedButton(
-                                    onClick = onDriveRestore,
+                                    onClick = {
+                                        if (!isOnline) authError = strings.noInternetActionError
+                                        else {
+                                            authError = null
+                                            onDriveRestore()
+                                        }
+                                    },
                                     enabled = !isDriveBusy,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f).testTag("drive_restore_btn"),
@@ -610,6 +741,20 @@ fun AccountAuthDialog(
                         Icon(Icons.AutoMirrored.Filled.Logout, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.authSignOut)
+                    }
+                }
+
+                if (!authError.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(
+                            text = authError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        )
                     }
                 }
             }

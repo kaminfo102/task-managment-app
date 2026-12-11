@@ -396,6 +396,15 @@ interface AppStrings {
     val adminMaintenanceBody: String
     val adminAnnouncementLabel: String
     val dismissLabel: String
+    // Network Connectivity & Online Sync Status
+    val noInternetBannerTitle: String
+    val noInternetBannerBody: String
+    val noInternetActionError: String
+    val internetRestoredMsg: String
+    val retryConnectionLabel: String
+    val remoteConfigSyncedOnlineLabel: String
+    val remoteConfigOfflineCacheLabel: String
+    val refreshRemoteConfigLabel: String
 }
 
 object PersianStrings : AppStrings {
@@ -765,6 +774,14 @@ object PersianStrings : AppStrings {
     override val adminMaintenanceBody = "خدمات ابری به‌صورت موقت در حال بروزرسانی است؛ امکانات آفلاین برنامه بدون وقفه فعال هستند."
     override val adminAnnouncementLabel = "اطلاعیهٔ مدیریت"
     override val dismissLabel = "بستن پیام"
+    override val noInternetBannerTitle = "ارتباط با اینترنت برقرار نیست"
+    override val noInternetBannerBody = "دستگاه به اینترنت دسترسی ندارد. امکانات آفلاین فعال هستند اما همگام‌سازی ابری، ارسال پیامک و دریافت تنظیمات آنلاین نیازمند اینترنت است."
+    override val noInternetActionError = "اتصال به اینترنت برقرار نیست. لطفاً Wi-Fi یا دادهٔ موبایل را بررسی کنید و دوباره تلاش کنید."
+    override val internetRestoredMsg = "اتصال اینترنت برقرار شد و تنظیمات آنلاین بروزرسانی گردید."
+    override val retryConnectionLabel = "بررسی مجدد"
+    override val remoteConfigSyncedOnlineLabel = "تنظیمات پیامک آنلاین دریافت شد"
+    override val remoteConfigOfflineCacheLabel = "در انتظار اتصال برای دریافت تنظیمات آنلاین"
+    override val refreshRemoteConfigLabel = "بروزرسانی تنظیمات"
 }
 
 object EnglishStrings : AppStrings {
@@ -1134,6 +1151,14 @@ object EnglishStrings : AppStrings {
     override val adminMaintenanceBody = "Cloud services are under maintenance; offline features continue working normally."
     override val adminAnnouncementLabel = "Admin Notice"
     override val dismissLabel = "Dismiss"
+    override val noInternetBannerTitle = "No Internet Connection"
+    override val noInternetBannerBody = "This device cannot reach the internet. Offline planning works normally, while cloud sync, SMS OTP, and online config require internet access."
+    override val noInternetActionError = "No internet connection available. Please check Wi-Fi or mobile data and try again."
+    override val internetRestoredMsg = "Internet connected and online settings refreshed."
+    override val retryConnectionLabel = "Retry"
+    override val remoteConfigSyncedOnlineLabel = "Online SMS config synced"
+    override val remoteConfigOfflineCacheLabel = "Offline or cached SMS settings"
+    override val refreshRemoteConfigLabel = "Refresh"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings =

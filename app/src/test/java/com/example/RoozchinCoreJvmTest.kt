@@ -257,15 +257,55 @@ class RoozchinCoreJvmTest {
             mockManager.verifyOtp(sent.verificationId, "654321"),
         )
 
-        // Verify remote admin panel override changes templateId and parameter name
-        val overrideResult = mockManager.sendOtp(
+        // Verify remote admin panel override changes templateId, parameter name, gateway, length, max attempts
+        var overrideBody = ""
+        var overrideUrl = ""
+        val dynamicManager = com.example.core.cloud.SmsIrOtpManager(
+            apiKeyProvider = { "test-api-key" },
+            timeProviderMillis = { nowMillis },
+            httpPostOverride = { url, _, body ->
+                overrideUrl = url
+                overrideBody = body
+                200 to """{"status":1,"message":"موفق"}"""
+            },
+        )
+        val overrideResult = dynamicManager.sendOtp(
             rawPhone = "09123456789",
             templateIdOverride = 998877,
             otpParamNameOverride = "OtpToken",
+            otpLengthOverride = 4,
+            otpExpirySecondsOverride = 120,
+            maxAttemptsOverride = 2,
+            gatewayUrlOverride = "https://custom.sms.ir/v2/send",
         )
         assertTrue(overrideResult is com.example.core.cloud.SmsIrSendResult.Sent)
-        assertTrue(capturedBody.contains("\"templateId\":998877"))
-        assertTrue(capturedBody.contains("\"name\":\"OtpToken\""))
+        assertEquals("https://custom.sms.ir/v2/send", overrideUrl)
+        assertTrue(overrideBody.contains("\"templateId\":998877"))
+        assertTrue(overrideBody.contains("\"name\":\"OtpToken\""))
+        val fourDigitMatch = Regex("\"value\":\"(\\d+)\"").find(overrideBody)
+        assertEquals(4, fourDigitMatch?.groupValues?.getOrNull(1)?.length)
+
+        val dynVid = (overrideResult as com.example.core.cloud.SmsIrSendResult.Sent).verificationId
+        assertEquals(
+            com.example.core.cloud.SmsIrVerifyResult.InvalidCode,
+            dynamicManager.verifyOtp(dynVid, "0000"),
+        )
+        assertEquals(
+            com.example.core.cloud.SmsIrVerifyResult.TooManyAttempts,
+            dynamicManager.verifyOtp(dynVid, "1111"),
+        )
+
+        // Verify network failure maps to SmsIrSendResult.NoInternet
+        val offlineManager = com.example.core.cloud.SmsIrOtpManager(
+            apiKeyProvider = { "test-api-key" },
+            httpPostOverride = { _, _, _ ->
+                throw java.net.UnknownHostException("offline")
+            },
+        )
+        assertEquals(
+            com.example.core.cloud.SmsIrSendResult.NoInternet,
+            offlineManager.sendOtp("09123456789"),
+        )
     }
 
     @Test
@@ -276,14 +316,26 @@ class RoozchinCoreJvmTest {
         assertEquals(759122L, defaults.smsTemplateId)
         assertEquals("ksmk-otp", defaults.smsTemplateName)
         assertEquals("Code", defaults.smsOtpParamName)
+        assertEquals(6L, defaults.smsOtpLength)
+        assertEquals(180L, defaults.smsOtpExpirySeconds)
+        assertEquals(60L, defaults.smsResendCooldownSeconds)
+        assertEquals(5L, defaults.smsMaxAttempts)
+        assertEquals("https://api.sms.ir/v1/send/verify", defaults.smsGatewayUrl)
+        assertEquals("", defaults.smsDisabledMessage)
 
         val custom = com.example.core.cloud.RemoteAppConfig.fromRawMap(
             mapOf(
                 "googleSignInEnabled" to false,
-                "phoneOtpEnabled" to true,
+                "phoneOtpEnabled" to false,
                 "smsTemplateId" to -5,
                 "smsTemplateName" to "  custom-otp  ",
                 "smsOtpParamName" to "  Token ",
+                "smsOtpLength" to 12,
+                "smsOtpExpirySeconds" to 20,
+                "smsResendCooldownSeconds" to 500,
+                "smsMaxAttempts" to 0,
+                "smsGatewayUrl" to "http://insecure.sms.ir/send",
+                "smsDisabledMessage" to "  سرویس پیامک در حال بروزرسانی است  ",
                 "cloudSyncEnabled" to false,
                 "driveBackupEnabled" to false,
                 "maintenanceMode" to true,
@@ -292,10 +344,16 @@ class RoozchinCoreJvmTest {
             )
         )
         assertFalse(custom.googleSignInEnabled)
-        assertTrue(custom.phoneOtpEnabled)
+        assertFalse(custom.phoneOtpEnabled)
         assertEquals(1L, custom.smsTemplateId) // Clamped min to 1
         assertEquals("custom-otp", custom.smsTemplateName)
         assertEquals("Token", custom.smsOtpParamName)
+        assertEquals(8L, custom.smsOtpLength) // Clamped max to 8
+        assertEquals(60L, custom.smsOtpExpirySeconds) // Clamped min to 60
+        assertEquals(300L, custom.smsResendCooldownSeconds) // Clamped max to 300
+        assertEquals(1L, custom.smsMaxAttempts) // Clamped min to 1
+        assertEquals("https://api.sms.ir/v1/send/verify", custom.smsGatewayUrl) // Non-HTTPS rejected
+        assertEquals("سرویس پیامک در حال بروزرسانی است", custom.smsDisabledMessage)
         assertFalse(custom.cloudSyncEnabled)
         assertFalse(custom.driveBackupEnabled)
         assertTrue(custom.maintenanceMode)

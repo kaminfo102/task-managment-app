@@ -13,6 +13,12 @@ export interface RemoteAppConfig {
   smsTemplateId: number;
   smsTemplateName: string;
   smsOtpParamName: string;
+  smsOtpLength: number;
+  smsOtpExpirySeconds: number;
+  smsResendCooldownSeconds: number;
+  smsMaxAttempts: number;
+  smsGatewayUrl: string;
+  smsDisabledMessage: string;
   cloudSyncEnabled: boolean;
   driveBackupEnabled: boolean;
   maintenanceMode: boolean;
@@ -28,6 +34,12 @@ export const DEFAULT_REMOTE_CONFIG: RemoteAppConfig = {
   smsTemplateId: 759122,
   smsTemplateName: "ksmk-otp",
   smsOtpParamName: "Code",
+  smsOtpLength: 6,
+  smsOtpExpirySeconds: 180,
+  smsResendCooldownSeconds: 60,
+  smsMaxAttempts: 5,
+  smsGatewayUrl: "https://api.sms.ir/v1/send/verify",
+  smsDisabledMessage: "",
   cloudSyncEnabled: true,
   driveBackupEnabled: true,
   maintenanceMode: false,
@@ -78,6 +90,23 @@ export function subscribeRemoteConfig(
           smsOtpParamName: String(
             data.smsOtpParamName ?? DEFAULT_REMOTE_CONFIG.smsOtpParamName
           ),
+          smsOtpLength: Number(
+            data.smsOtpLength ?? DEFAULT_REMOTE_CONFIG.smsOtpLength
+          ),
+          smsOtpExpirySeconds: Number(
+            data.smsOtpExpirySeconds ?? DEFAULT_REMOTE_CONFIG.smsOtpExpirySeconds
+          ),
+          smsResendCooldownSeconds: Number(
+            data.smsResendCooldownSeconds ??
+              DEFAULT_REMOTE_CONFIG.smsResendCooldownSeconds
+          ),
+          smsMaxAttempts: Number(
+            data.smsMaxAttempts ?? DEFAULT_REMOTE_CONFIG.smsMaxAttempts
+          ),
+          smsGatewayUrl: String(
+            data.smsGatewayUrl ?? DEFAULT_REMOTE_CONFIG.smsGatewayUrl
+          ),
+          smsDisabledMessage: String(data.smsDisabledMessage ?? ""),
           cloudSyncEnabled: Boolean(
             data.cloudSyncEnabled ?? DEFAULT_REMOTE_CONFIG.cloudSyncEnabled
           ),
@@ -117,6 +146,41 @@ export function validateRemoteConfig(config: RemoteAppConfig): string | null {
   if (pName.length < 1 || pName.length > 32) {
     return "نام پارامتر کد یکبار مصرف باید بین ۱ تا ۳۲ کاراکتر باشد.";
   }
+  if (
+    !Number.isInteger(config.smsOtpLength) ||
+    config.smsOtpLength < 4 ||
+    config.smsOtpLength > 8
+  ) {
+    return "تعداد ارقام کد یکبار مصرف باید بین ۴ تا ۸ باشد.";
+  }
+  if (
+    !Number.isInteger(config.smsOtpExpirySeconds) ||
+    config.smsOtpExpirySeconds < 60 ||
+    config.smsOtpExpirySeconds > 900
+  ) {
+    return "مدت اعتبار کد باید بین ۶۰ تا ۹۰۰ ثانیه باشد.";
+  }
+  if (
+    !Number.isInteger(config.smsResendCooldownSeconds) ||
+    config.smsResendCooldownSeconds < 15 ||
+    config.smsResendCooldownSeconds > 300
+  ) {
+    return "زمان انتظار ارسال مجدد باید بین ۱۵ تا ۳۰۰ ثانیه باشد.";
+  }
+  if (
+    !Number.isInteger(config.smsMaxAttempts) ||
+    config.smsMaxAttempts < 1 ||
+    config.smsMaxAttempts > 10
+  ) {
+    return "حداکثر تلاش مجاز باید بین ۱ تا ۱۰ باشد.";
+  }
+  const gw = config.smsGatewayUrl.trim();
+  if (!gw.startsWith("https://") || gw.length < 8 || gw.length > 200) {
+    return "آدرس درگاه پیامک باید با https:// شروع شود و معتبر باشد.";
+  }
+  if (config.smsDisabledMessage.trim().length > 300) {
+    return "متن پیام غیرفعالی پیامک نباید بیشتر از ۳۰۰ کاراکتر باشد.";
+  }
   if (config.announcementText.trim().length > 500) {
     return "متن اطلاعیه نباید بیشتر از ۵۰۰ کاراکتر باشد.";
   }
@@ -148,6 +212,12 @@ export async function saveRemoteConfig(
       smsTemplateId: Math.trunc(config.smsTemplateId),
       smsTemplateName: config.smsTemplateName.trim(),
       smsOtpParamName: config.smsOtpParamName.trim(),
+      smsOtpLength: Math.trunc(config.smsOtpLength),
+      smsOtpExpirySeconds: Math.trunc(config.smsOtpExpirySeconds),
+      smsResendCooldownSeconds: Math.trunc(config.smsResendCooldownSeconds),
+      smsMaxAttempts: Math.trunc(config.smsMaxAttempts),
+      smsGatewayUrl: config.smsGatewayUrl.trim(),
+      smsDisabledMessage: config.smsDisabledMessage.trim(),
       cloudSyncEnabled: Boolean(config.cloudSyncEnabled),
       driveBackupEnabled: Boolean(config.driveBackupEnabled),
       maintenanceMode: Boolean(config.maintenanceMode),

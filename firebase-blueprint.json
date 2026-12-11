@@ -185,6 +185,30 @@
           "type": "string",
           "description": "Parameter key expected by the sms.ir verify template (default Code)."
         },
+        "smsOtpLength": {
+          "type": "integer",
+          "description": "Generated numeric OTP digit length between 4 and 8 (default 6)."
+        },
+        "smsOtpExpirySeconds": {
+          "type": "integer",
+          "description": "OTP session validity window in seconds between 60 and 900 (default 180)."
+        },
+        "smsResendCooldownSeconds": {
+          "type": "integer",
+          "description": "Cooldown in seconds before user can resend OTP between 15 and 300 (default 60)."
+        },
+        "smsMaxAttempts": {
+          "type": "integer",
+          "description": "Max invalid OTP verification attempts allowed before locking code between 1 and 10 (default 5)."
+        },
+        "smsGatewayUrl": {
+          "type": "string",
+          "description": "HTTPS verify API endpoint URL for sms.ir (default https://api.sms.ir/v1/send/verify)."
+        },
+        "smsDisabledMessage": {
+          "type": "string",
+          "description": "Optional custom message shown to users when SMS OTP login is disabled (0..300 chars)."
+        },
         "cloudSyncEnabled": {
           "type": "boolean",
           "description": "Enables or disables Firestore cloud sync actions in the Android client."

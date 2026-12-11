@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Upcoming
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -116,9 +117,11 @@ fun TodayScreen(
     onSetTaskStatus: (TaskEntity, TaskStatus) -> Unit,
     onOpenProfile: () -> Unit,
     isCloudSignedIn: Boolean = false,
+    isOnline: Boolean = true,
     remoteConfig: RemoteAppConfig = RemoteAppConfig(),
     onOpenCloudAccount: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onRetryConnection: () -> Unit = {},
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalAppStrings.current
@@ -325,6 +328,60 @@ fun TodayScreen(
                                 contentDescription = strings.aboutUsTitle,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Real-time Offline / No Internet Alert Banner
+        if (!isOnline) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("today_offline_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WifiOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = strings.noInternetBannerTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = strings.noInternetBannerBody,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                        TextButton(
+                            onClick = onRetryConnection,
+                            modifier = Modifier.testTag("today_offline_retry_btn"),
+                        ) {
+                            Text(
+                                text = strings.retryConnectionLabel,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }

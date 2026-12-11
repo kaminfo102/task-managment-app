@@ -91,12 +91,14 @@ import com.example.core.cloud.FirestoreSyncRepository
 import com.example.core.cloud.GoogleDriveBackupManager
 import com.example.core.cloud.RemoteAppConfig
 import com.example.core.cloud.RemoteAppConfigRepository
+import com.example.core.cloud.RemoteConfigState
 import com.example.core.cloud.SmsIrOtpManager
 import com.example.core.cloud.authStateFlow
 import com.example.core.date.CivilDate
 import com.example.core.l10n.LocalAppLanguage
 import com.example.core.l10n.LocalAppStrings
 import com.example.core.l10n.stringsFor
+import com.example.core.network.NetworkMonitor
 import com.example.data.db.TaskEntity
 import com.example.data.db.TaskStatus
 import com.example.ui.components.AboutUsDialog
@@ -222,14 +224,35 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                 } ?: prefs.verifiedPhoneNumber.takeIf { it.isNotBlank() }
             }
 
+            val networkMonitor = remember(context) { NetworkMonitor(context) }
+            val isOnline by remember(networkMonitor) { networkMonitor.observeOnline() }
+                .collectAsStateWithLifecycle(initialValue = remember(networkMonitor) { networkMonitor.isOnline() })
+            var wasEverOffline by remember { mutableStateOf(false) }
+
             val smsIrOtpManager = remember { SmsIrOtpManager() }
             val remoteConfigRepo = remember(context) { RemoteAppConfigRepository(context) }
-            val remoteConfig by remember(remoteConfigRepo) { remoteConfigRepo.observeConfig() }
-                .collectAsStateWithLifecycle(initialValue = RemoteAppConfig())
+            val remoteConfigState by remember(remoteConfigRepo) { remoteConfigRepo.observeConfigState() }
+                .collectAsStateWithLifecycle(initialValue = RemoteConfigState())
+            val remoteConfig = remoteConfigState.config
 
-            // Silent background Credential Manager auto sign-in on startup (one credential option)
-            LaunchedEffect(remoteConfig.googleSignInEnabled) {
-                if (!remoteConfig.googleSignInEnabled) return@LaunchedEffect
+            LaunchedEffect(isOnline) {
+                if (!isOnline) {
+                    wasEverOffline = true
+                    viewModel.showMessage("${strings.noInternetBannerTitle}: ${strings.noInternetBannerBody}")
+                } else {
+                    val res = remoteConfigRepo.fetchLatestFromServer()
+                    if (wasEverOffline) {
+                        wasEverOffline = false
+                        if (res.isSuccess) {
+                            viewModel.showMessage(strings.internetRestoredMsg)
+                        }
+                    }
+                }
+            }
+
+            // Silent background Credential Manager auto sign-in on startup when online
+            LaunchedEffect(remoteConfig.googleSignInEnabled, isOnline) {
+                if (!remoteConfig.googleSignInEnabled || !isOnline) return@LaunchedEffect
                 val cm = CredentialManager.create(context)
                 CloudAuthManager.attemptAutoSignIn(
                     context = context,
@@ -317,6 +340,10 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
             }
 
             fun startDriveFlow(mode: String, pass: String) {
+                if (!networkMonitor.isOnline()) {
+                    viewModel.showMessage(strings.noInternetActionError)
+                    return
+                }
                 val activity = context as? Activity
                 if (activity == null) {
                     viewModel.showMessage(strings.driveActionFailedMsg)
@@ -571,9 +598,24 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                     onSetTaskStatus = viewModel::setTaskStatus,
                                     onOpenProfile = { showProfileSheet = true },
                                     isCloudSignedIn = isAnySignedIn,
+                                    isOnline = isOnline,
                                     remoteConfig = remoteConfig,
                                     onOpenCloudAccount = { showAccountDialog = true },
                                     onOpenAbout = { showAboutDialog = true },
+                                    onRetryConnection = {
+                                        if (!networkMonitor.isOnline()) {
+                                            viewModel.showMessage(strings.noInternetActionError)
+                                        } else {
+                                            appScope.launch {
+                                                val res = remoteConfigRepo.fetchLatestFromServer()
+                                                if (res.isSuccess) {
+                                                    viewModel.showMessage(strings.internetRestoredMsg)
+                                                } else {
+                                                    viewModel.showMessage(strings.noInternetActionError)
+                                                }
+                                            }
+                                        }
+                                    },
                                 )
                             }
 
@@ -702,7 +744,9 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                     signedInAccountLabel = signedInLabel,
                                     onOpenCloudAccount = { showAccountDialog = true },
                                     onPromptDriveBackup = { mode ->
-                                        if (!remoteConfig.driveBackupEnabled) {
+                                        if (!networkMonitor.isOnline()) {
+                                            viewModel.showMessage(strings.noInternetActionError)
+                                        } else if (!remoteConfig.driveBackupEnabled) {
                                             viewModel.showMessage(strings.cloudFeatureDisabledByAdmin)
                                         } else if (authUser == null) {
                                             showAccountDialog = true
@@ -821,6 +865,17 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                     verifiedPhone = prefs.verifiedPhoneNumber,
                     smsIrOtpManager = smsIrOtpManager,
                     remoteConfig = remoteConfig,
+                    isOnline = isOnline,
+                    isConfigSyncedFromServer = remoteConfigState.isSyncedFromServer,
+                    onRefreshRemoteConfig = {
+                        if (!networkMonitor.isOnline()) {
+                            viewModel.showMessage(strings.noInternetActionError)
+                        } else {
+                            appScope.launch {
+                                remoteConfigRepo.fetchLatestFromServer()
+                            }
+                        }
+                    },
                     cloudState = cloudState,
                     isCloudBusy = isCloudBusy,
                     isDriveBusy = isDriveBusy,
@@ -835,7 +890,9 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                     onSyncToCloud = {
                         val user = authUser
                         val cvm = activeCloudVm
-                        if (user == null || cvm == null) {
+                        if (!networkMonitor.isOnline()) {
+                            viewModel.showMessage(strings.noInternetActionError)
+                        } else if (user == null || cvm == null) {
                             viewModel.showMessage(strings.driveSignInRequiredMsg)
                         } else {
                             val profile = viewModel.buildCurrentCloudProfile(
@@ -855,7 +912,9 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                     },
                     onPullFromCloud = {
                         val cvm = activeCloudVm
-                        if (cvm == null) {
+                        if (!networkMonitor.isOnline()) {
+                            viewModel.showMessage(strings.noInternetActionError)
+                        } else if (cvm == null) {
                             viewModel.showMessage(strings.driveSignInRequiredMsg)
                         } else {
                             cvm.pullFromCloud { result ->
@@ -868,14 +927,18 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                         }
                     },
                     onDriveUpload = {
-                        if (authUser == null) {
+                        if (!networkMonitor.isOnline()) {
+                            viewModel.showMessage(strings.noInternetActionError)
+                        } else if (authUser == null) {
                             viewModel.showMessage(strings.driveSignInRequiredMsg)
                         } else {
                             drivePromptMode = "DRIVE_UPLOAD"
                         }
                     },
                     onDriveRestore = {
-                        if (authUser == null) {
+                        if (!networkMonitor.isOnline()) {
+                            viewModel.showMessage(strings.noInternetActionError)
+                        } else if (authUser == null) {
                             viewModel.showMessage(strings.driveSignInRequiredMsg)
                         } else {
                             drivePromptMode = "DRIVE_RESTORE"

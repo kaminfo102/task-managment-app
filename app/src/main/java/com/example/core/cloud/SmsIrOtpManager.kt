@@ -11,6 +11,11 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
@@ -44,6 +49,7 @@ sealed interface SmsIrSendResult {
 
     data object MissingApiKey : SmsIrSendResult
     data object InvalidPhone : SmsIrSendResult
+    data object NoInternet : SmsIrSendResult
     data class Failed(val message: String) : SmsIrSendResult
 }
 
@@ -62,9 +68,7 @@ class SmsIrOtpManager(
         .build(),
     private val apiKeyProvider: () -> String = { BuildConfig.SMS_IR_API_KEY },
     private val timeProviderMillis: () -> Long = { System.currentTimeMillis() },
-    private val otpGenerator: () -> String = {
-        (SecureRandom().nextInt(900_000) + 100_000).toString()
-    },
+    private val otpGenerator: (() -> String)? = null,
     private val httpPostOverride: ((url: String, apiKey: String, jsonBody: String) -> Pair<Int, String>)? = null,
 ) {
     private data class OtpSession(
@@ -82,9 +86,22 @@ class SmsIrOtpManager(
         const val TEMPLATE_NAME = "ksmk-otp"
         const val TEMPLATE_ID = 759122
         const val OTP_PARAMETER_NAME = "Code"
-        private const val OTP_TTL_MILLIS = 3 * 60 * 1000L
-        private const val MAX_ATTEMPTS = 5
+        const val DEFAULT_OTP_LENGTH = 6
+        const val DEFAULT_OTP_EXPIRY_SECONDS = 180
+        const val DEFAULT_RESEND_COOLDOWN_SECONDS = 60
+        const val DEFAULT_MAX_ATTEMPTS = 5
+        private val secureRandom = SecureRandom()
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+        fun generateNumericOtp(length: Int): String {
+            val safeLen = length.coerceIn(4, 8)
+            return buildString(safeLen) {
+                repeat(safeLen) { idx ->
+                    val digit = if (idx == 0) 1 + secureRandom.nextInt(9) else secureRandom.nextInt(10)
+                    append(digit)
+                }
+            }
+        }
 
         fun toAsciiDigits(raw: String): String = buildString {
             raw.trim().forEach { ch ->
@@ -126,6 +143,10 @@ class SmsIrOtpManager(
         rawPhone: String,
         templateIdOverride: Int = TEMPLATE_ID,
         otpParamNameOverride: String = OTP_PARAMETER_NAME,
+        otpLengthOverride: Int = DEFAULT_OTP_LENGTH,
+        otpExpirySecondsOverride: Int = DEFAULT_OTP_EXPIRY_SECONDS,
+        maxAttemptsOverride: Int = DEFAULT_MAX_ATTEMPTS,
+        gatewayUrlOverride: String = VERIFY_ENDPOINT,
     ): SmsIrSendResult = withContext(Dispatchers.IO) {
         val normalizedMobile = normalizeIranMobile(rawPhone)
             ?: return@withContext SmsIrSendResult.InvalidPhone
@@ -137,7 +158,14 @@ class SmsIrOtpManager(
 
         val activeTemplateId = if (templateIdOverride > 0) templateIdOverride else TEMPLATE_ID
         val activeParamName = otpParamNameOverride.trim().ifEmpty { OTP_PARAMETER_NAME }
-        val otpCode = otpGenerator()
+        val activeLength = otpLengthOverride.coerceIn(4, 8)
+        val activeExpiryMillis = otpExpirySecondsOverride.coerceIn(60, 900) * 1000L
+        val activeMaxAttempts = maxAttemptsOverride.coerceIn(1, 10)
+        val activeGatewayUrl = gatewayUrlOverride.trim()
+            .takeIf { it.startsWith("https://") && it.length in 8..200 }
+            ?: VERIFY_ENDPOINT
+
+        val otpCode = otpGenerator?.invoke() ?: generateNumericOtp(activeLength)
         val payloadJson = json.encodeToString(
             SmsIrVerifyRequestDto(
                 mobile = normalizedMobile,
@@ -148,10 +176,10 @@ class SmsIrOtpManager(
 
         try {
             val (httpCode, responseBody) = if (httpPostOverride != null) {
-                httpPostOverride.invoke(VERIFY_ENDPOINT, apiKey, payloadJson)
+                httpPostOverride.invoke(activeGatewayUrl, apiKey, payloadJson)
             } else {
                 val request = Request.Builder()
-                    .url(VERIFY_ENDPOINT)
+                    .url(activeGatewayUrl)
                     .header("X-API-KEY", apiKey)
                     .header("Accept", "application/json")
                     .post(payloadJson.toRequestBody("application/json; charset=UTF-8".toMediaType()))
@@ -174,8 +202,8 @@ class SmsIrOtpManager(
                     verificationId = vid,
                     normalizedMobile = normalizedMobile,
                     codeHash = sha256Otp(normalizedMobile, otpCode),
-                    expiresAtMillis = now + OTP_TTL_MILLIS,
-                    remainingAttempts = MAX_ATTEMPTS,
+                    expiresAtMillis = now + activeExpiryMillis,
+                    remainingAttempts = activeMaxAttempts,
                 )
                 SmsIrSendResult.Sent(vid, normalizedMobile)
             } else {
@@ -184,6 +212,16 @@ class SmsIrOtpManager(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UnknownHostException) {
+            SmsIrSendResult.NoInternet
+        } catch (e: SocketTimeoutException) {
+            SmsIrSendResult.NoInternet
+        } catch (e: ConnectException) {
+            SmsIrSendResult.NoInternet
+        } catch (e: NoRouteToHostException) {
+            SmsIrSendResult.NoInternet
+        } catch (e: IOException) {
+            SmsIrSendResult.NoInternet
         } catch (e: Exception) {
             SmsIrSendResult.Failed(e.localizedMessage ?: "sms.ir request failed")
         }

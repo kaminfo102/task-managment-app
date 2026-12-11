@@ -83,6 +83,12 @@ service cloud.firestore {
         data.smsTemplateId is int && data.smsTemplateId >= 1 && data.smsTemplateId <= 99999999 &&
         data.smsTemplateName is string && data.smsTemplateName.size() >= 1 && data.smsTemplateName.size() <= 64 &&
         data.smsOtpParamName is string && data.smsOtpParamName.size() >= 1 && data.smsOtpParamName.size() <= 32 &&
+        (!('smsOtpLength' in data) || (data.smsOtpLength is int && data.smsOtpLength >= 4 && data.smsOtpLength <= 8)) &&
+        (!('smsOtpExpirySeconds' in data) || (data.smsOtpExpirySeconds is int && data.smsOtpExpirySeconds >= 60 && data.smsOtpExpirySeconds <= 900)) &&
+        (!('smsResendCooldownSeconds' in data) || (data.smsResendCooldownSeconds is int && data.smsResendCooldownSeconds >= 15 && data.smsResendCooldownSeconds <= 300)) &&
+        (!('smsMaxAttempts' in data) || (data.smsMaxAttempts is int && data.smsMaxAttempts >= 1 && data.smsMaxAttempts <= 10)) &&
+        (!('smsGatewayUrl' in data) || (data.smsGatewayUrl is string && data.smsGatewayUrl.size() >= 8 && data.smsGatewayUrl.size() <= 200 && data.smsGatewayUrl.matches('^https://.*'))) &&
+        (!('smsDisabledMessage' in data) || (data.smsDisabledMessage is string && data.smsDisabledMessage.size() <= 300)) &&
         data.cloudSyncEnabled is bool &&
         data.driveBackupEnabled is bool &&
         data.maintenanceMode is bool &&
@@ -108,6 +114,8 @@ service cloud.firestore {
         incoming().keys().hasOnly([
           'googleSignInEnabled', 'phoneOtpEnabled',
           'smsTemplateId', 'smsTemplateName', 'smsOtpParamName',
+          'smsOtpLength', 'smsOtpExpirySeconds', 'smsResendCooldownSeconds',
+          'smsMaxAttempts', 'smsGatewayUrl', 'smsDisabledMessage',
           'cloudSyncEnabled', 'driveBackupEnabled',
           'maintenanceMode', 'announcementText', 'minVersionCode',
           'updatedBy', 'updatedAt'
@@ -120,6 +128,8 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'googleSignInEnabled', 'phoneOtpEnabled',
           'smsTemplateId', 'smsTemplateName', 'smsOtpParamName',
+          'smsOtpLength', 'smsOtpExpirySeconds', 'smsResendCooldownSeconds',
+          'smsMaxAttempts', 'smsGatewayUrl', 'smsDisabledMessage',
           'cloudSyncEnabled', 'driveBackupEnabled',
           'maintenanceMode', 'announcementText', 'minVersionCode',
           'updatedBy', 'updatedAt'
