@@ -5,7 +5,10 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inbox
@@ -71,6 +75,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -349,10 +355,27 @@ fun TaskEditorSheet(
                     }
                 }
 
-                // Card 2: Schedule & Priority (Compact 2-Zone Grid)
-                EditorFormCard(icon = Icons.Default.CalendarToday, title = "${strings.today} • ${strings.priorityLabel}") {
-                    val today = remember { CivilDate.today() }
-                    val tomorrow = remember { today.plusDays(1) }
+                // Accordion 1: Schedule & Priority (collapsed by default)
+                val today = remember { CivilDate.today() }
+                val tomorrow = remember { today.plusDays(1) }
+                val dateSummary = when (dueEpochDay) {
+                    today.epochDay -> strings.today
+                    tomorrow.epochDay -> strings.tomorrow
+                    null -> strings.noDateInbox
+                    else -> CivilDate(dueEpochDay!!).format(lang, includeYear = false)
+                }
+                val prioritySummary = when (priority) {
+                    TaskPriority.LOW -> strings.priorityLow
+                    TaskPriority.MEDIUM -> strings.priorityMedium
+                    TaskPriority.HIGH -> strings.priorityHigh
+                    TaskPriority.URGENT -> strings.priorityUrgent
+                }
+                AccordionFormCard(
+                    icon = Icons.Default.CalendarToday,
+                    title = "${strings.today} • ${strings.priorityLabel}",
+                    summary = "$dateSummary • $prioritySummary",
+                    testTag = "task_accordion_schedule",
+                ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -444,8 +467,18 @@ fun TaskEditorSheet(
                     }
                 }
 
-                // Card 3: Duration, Project, Tags & Linked Goal
-                EditorFormCard(icon = Icons.Default.FolderOpen, title = "${strings.projectLabel} • ${strings.tagsLabel}") {
+                // Accordion 2: Duration, Project, Tags & Linked Goal (collapsed by default)
+                val linkedGoalTitle = goals.firstOrNull { it.id == goalId }?.title
+                val orgSummary = listOfNotNull(
+                    project.trim().takeIf { it.isNotEmpty() },
+                    linkedGoalTitle,
+                ).joinToString(" • ").ifBlank { null }
+                AccordionFormCard(
+                    icon = Icons.Default.FolderOpen,
+                    title = "${strings.projectLabel} • ${strings.tagsLabel}",
+                    summary = orgSummary,
+                    testTag = "task_accordion_organization",
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -506,9 +539,20 @@ fun TaskEditorSheet(
                     }
                 }
 
-                // Card 4: Reminders & Recurrence
+                // Accordion 3: Reminders & Recurrence (collapsed by default)
                 if (dueEpochDay != null) {
-                    EditorFormCard(icon = Icons.Default.NotificationsActive, title = strings.reminderLabel) {
+                    val reminderSummary = when (reminderMinutesBefore) {
+                        0 -> strings.reminderAtDueTime
+                        15 -> strings.reminder15MinBefore
+                        60 -> strings.reminder1HourBefore
+                        else -> strings.reminderNone
+                    }
+                    AccordionFormCard(
+                        icon = Icons.Default.NotificationsActive,
+                        title = "${strings.reminderLabel} • ${strings.recurrenceLabel}",
+                        summary = reminderSummary,
+                        testTag = "task_accordion_reminders",
+                    ) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(
                                 null to strings.reminderNone,
@@ -568,9 +612,18 @@ fun TaskEditorSheet(
                     }
                 }
 
-                // Card 5: Checklist & Attachments
-                EditorFormCard(icon = Icons.Default.Checklist, title = "${strings.checklistLabel} • ${strings.attachmentsLabel}") {
-                    val itemsToShow = if (existingTask != null) existingChecklist else draftChecklist
+                // Accordion 4: Checklist & Attachments (collapsed by default)
+                val itemsToShow = if (existingTask != null) existingChecklist else draftChecklist
+                val attachCount = existingAttachments.count { it.taskId == taskId }
+                val checkSummary = if (itemsToShow.isNotEmpty() || attachCount > 0) {
+                    PersianDigits.formatNumber(itemsToShow.size + attachCount, lang)
+                } else null
+                AccordionFormCard(
+                    icon = Icons.Default.Checklist,
+                    title = "${strings.checklistLabel} • ${strings.attachmentsLabel}",
+                    summary = checkSummary,
+                    testTag = "task_accordion_checklist",
+                ) {
                     itemsToShow.forEach { item ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -743,7 +796,103 @@ internal fun EditorFormCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            content()
+                content()
+        }
+    }
+}
+
+@Composable
+internal fun AccordionFormCard(
+    icon: ImageVector,
+    title: String,
+    summary: String? = null,
+    initiallyExpanded: Boolean = false,
+    testTag: String? = null,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "accordionChevron",
+    )
+
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let { if (testTag != null) it.testTag(testTag) else it }
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (!summary.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ExpandMore,
+                        contentDescription = title,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(chevronRotation),
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    content()
+                }
+            }
         }
     }
 }

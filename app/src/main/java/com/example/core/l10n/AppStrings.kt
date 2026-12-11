@@ -378,6 +378,24 @@ interface AppStrings {
     val driveRestoreNoFileMsg: String
     val driveActionFailedMsg: String
     val driveSignInRequiredMsg: String
+    val smsIrMissingKeyMsg: String
+    val smsIrOtpExpiredMsg: String
+    val smsIrTooManyAttemptsMsg: String
+    val smsIrTemplateNote: String
+    val authConnectGoogleForCloudMsg: String
+    val aboutHighlightsTitle: String
+    val aboutFeatureOffline: String
+    val aboutFeatureEncrypted: String
+    val aboutFeatureCalendar: String
+    val aboutDeveloperBio: String
+    val aboutFullPageAction: String
+    // External Admin Remote Config
+    val authMethodDisabledByAdmin: String
+    val cloudFeatureDisabledByAdmin: String
+    val adminMaintenanceTitle: String
+    val adminMaintenanceBody: String
+    val adminAnnouncementLabel: String
+    val dismissLabel: String
 }
 
 object PersianStrings : AppStrings {
@@ -730,6 +748,23 @@ object PersianStrings : AppStrings {
     override val driveRestoreNoFileMsg = "هیچ بکاپ روزچین در Google Drive پیدا نشد."
     override val driveActionFailedMsg = "ارتباط با Google Drive انجام نشد."
     override val driveSignInRequiredMsg = "ابتدا با حساب جیمیل خود وارد شوید."
+    override val smsIrMissingKeyMsg = "کلید SMS_IR_API_KEY در بخش Secrets تنظیم نشده است."
+    override val smsIrOtpExpiredMsg = "اعتبار کد تایید به پایان رسید؛ دوباره درخواست دهید."
+    override val smsIrTooManyAttemptsMsg = "تعداد تلاش ناموفق زیاد است؛ کد جدید دریافت کنید."
+    override val smsIrTemplateNote = "ارسال پیامک کد فعال‌سازی از طریق سامانه sms.ir (قالب ksmk-otp)"
+    override val authConnectGoogleForCloudMsg = "برای همگام‌سازی ابری و Google Drive حساب جیمیل خود را نیز متصل کنید."
+    override val aboutHighlightsTitle = "امکانات کلیدی روزچین"
+    override val aboutFeatureOffline = "عملکرد ۱۰۰٪ آفلاین و ذخیره خصوصی روی دستگاه"
+    override val aboutFeatureEncrypted = "قفل برنامه و بکاپ رمزگذاری‌شده AES-256"
+    override val aboutFeatureCalendar = "تقویم شمسی و میلادی + اهداف و تایمر تمرکز"
+    override val aboutDeveloperBio = "طراحی و توسعه برای مدیریت ساده، دقیق و بدون حاشیهٔ کارهای روزانه و اهداف بلندمدت."
+    override val aboutFullPageAction = "مشاهده صفحه کامل درباره ما"
+    override val authMethodDisabledByAdmin = "این روش ورود از طریق پنل مدیریت غیرفعال شده است."
+    override val cloudFeatureDisabledByAdmin = "این بخش ابری از طریق پنل مدیریت به‌صورت موقت غیرفعال است."
+    override val adminMaintenanceTitle = "وضعیت نگهداری و بروزرسانی"
+    override val adminMaintenanceBody = "خدمات ابری به‌صورت موقت در حال بروزرسانی است؛ امکانات آفلاین برنامه بدون وقفه فعال هستند."
+    override val adminAnnouncementLabel = "اطلاعیهٔ مدیریت"
+    override val dismissLabel = "بستن پیام"
 }
 
 object EnglishStrings : AppStrings {
@@ -1082,6 +1117,23 @@ object EnglishStrings : AppStrings {
     override val driveRestoreNoFileMsg = "No Roozchin backup file found in Google Drive."
     override val driveActionFailedMsg = "Google Drive operation failed."
     override val driveSignInRequiredMsg = "Please sign in with your Gmail account first."
+    override val smsIrMissingKeyMsg = "SMS_IR_API_KEY is not configured in Secrets."
+    override val smsIrOtpExpiredMsg = "Verification code expired; please request a new one."
+    override val smsIrTooManyAttemptsMsg = "Too many invalid attempts; request a new code."
+    override val smsIrTemplateNote = "OTP SMS powered by sms.ir gateway (template ksmk-otp)"
+    override val authConnectGoogleForCloudMsg = "Connect your Gmail account as well to enable Cloud Sync & Google Drive."
+    override val aboutHighlightsTitle = "Key Highlights"
+    override val aboutFeatureOffline = "100% offline core with private on-device storage"
+    override val aboutFeatureEncrypted = "App lock & AES-256 encrypted backups"
+    override val aboutFeatureCalendar = "Jalali & Gregorian calendar, Goals & Focus Timer"
+    override val aboutDeveloperBio = "Crafted for fast, distraction-free daily task planning and meaningful goal tracking."
+    override val aboutFullPageAction = "Open Full About Page"
+    override val authMethodDisabledByAdmin = "This sign-in method is disabled in the Admin Panel."
+    override val cloudFeatureDisabledByAdmin = "This cloud feature is temporarily disabled by the administrator."
+    override val adminMaintenanceTitle = "Maintenance Notice"
+    override val adminMaintenanceBody = "Cloud services are under maintenance; offline features continue working normally."
+    override val adminAnnouncementLabel = "Admin Notice"
+    override val dismissLabel = "Dismiss"
 }
 
 fun stringsFor(language: AppLanguage): AppStrings =

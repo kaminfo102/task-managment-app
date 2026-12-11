@@ -18,3 +18,8 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+admin-web/node_modules/
+admin-web/.next/
+admin-web/out/
+admin-web/.env.local
+

@@ -1,0 +1,161 @@
+import {
+  Firestore,
+  Timestamp,
+  doc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
+
+export interface RemoteAppConfig {
+  googleSignInEnabled: boolean;
+  phoneOtpEnabled: boolean;
+  smsTemplateId: number;
+  smsTemplateName: string;
+  smsOtpParamName: string;
+  cloudSyncEnabled: boolean;
+  driveBackupEnabled: boolean;
+  maintenanceMode: boolean;
+  announcementText: string;
+  minVersionCode: number;
+  updatedBy: string;
+  updatedAt: string | null;
+}
+
+export const DEFAULT_REMOTE_CONFIG: RemoteAppConfig = {
+  googleSignInEnabled: true,
+  phoneOtpEnabled: true,
+  smsTemplateId: 759122,
+  smsTemplateName: "ksmk-otp",
+  smsOtpParamName: "Code",
+  cloudSyncEnabled: true,
+  driveBackupEnabled: true,
+  maintenanceMode: false,
+  announcementText: "",
+  minVersionCode: 3,
+  updatedBy: "",
+  updatedAt: null,
+};
+
+export const CONFIG_COLLECTION = "app_config";
+export const CONFIG_DOCUMENT_ID = "settings";
+
+function formatTimestamp(ts: unknown): string | null {
+  if (ts instanceof Timestamp) {
+    return ts.toDate().toLocaleString("fa-IR");
+  }
+  return null;
+}
+
+export function subscribeRemoteConfig(
+  db: Firestore,
+  onData: (config: RemoteAppConfig, exists: boolean) => void,
+  onError: (err: Error) => void
+): () => void {
+  const ref = doc(db, CONFIG_COLLECTION, CONFIG_DOCUMENT_ID);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData({ ...DEFAULT_REMOTE_CONFIG }, false);
+        return;
+      }
+      const data = snap.data();
+      onData(
+        {
+          googleSignInEnabled: Boolean(
+            data.googleSignInEnabled ?? DEFAULT_REMOTE_CONFIG.googleSignInEnabled
+          ),
+          phoneOtpEnabled: Boolean(
+            data.phoneOtpEnabled ?? DEFAULT_REMOTE_CONFIG.phoneOtpEnabled
+          ),
+          smsTemplateId: Number(
+            data.smsTemplateId ?? DEFAULT_REMOTE_CONFIG.smsTemplateId
+          ),
+          smsTemplateName: String(
+            data.smsTemplateName ?? DEFAULT_REMOTE_CONFIG.smsTemplateName
+          ),
+          smsOtpParamName: String(
+            data.smsOtpParamName ?? DEFAULT_REMOTE_CONFIG.smsOtpParamName
+          ),
+          cloudSyncEnabled: Boolean(
+            data.cloudSyncEnabled ?? DEFAULT_REMOTE_CONFIG.cloudSyncEnabled
+          ),
+          driveBackupEnabled: Boolean(
+            data.driveBackupEnabled ?? DEFAULT_REMOTE_CONFIG.driveBackupEnabled
+          ),
+          maintenanceMode: Boolean(
+            data.maintenanceMode ?? DEFAULT_REMOTE_CONFIG.maintenanceMode
+          ),
+          announcementText: String(data.announcementText ?? ""),
+          minVersionCode: Number(
+            data.minVersionCode ?? DEFAULT_REMOTE_CONFIG.minVersionCode
+          ),
+          updatedBy: String(data.updatedBy ?? ""),
+          updatedAt: formatTimestamp(data.updatedAt),
+        },
+        true
+      );
+    },
+    (error) => onError(error)
+  );
+}
+
+export function validateRemoteConfig(config: RemoteAppConfig): string | null {
+  if (
+    !Number.isInteger(config.smsTemplateId) ||
+    config.smsTemplateId < 1 ||
+    config.smsTemplateId > 99999999
+  ) {
+    return "کد قالب sms.ir باید عدد صحیح بین ۱ تا ۹۹۹۹۹۹۹۹ باشد.";
+  }
+  const tName = config.smsTemplateName.trim();
+  if (tName.length < 1 || tName.length > 64) {
+    return "عنوان قالب sms.ir باید بین ۱ تا ۶۴ کاراکتر باشد.";
+  }
+  const pName = config.smsOtpParamName.trim();
+  if (pName.length < 1 || pName.length > 32) {
+    return "نام پارامتر کد یکبار مصرف باید بین ۱ تا ۳۲ کاراکتر باشد.";
+  }
+  if (config.announcementText.trim().length > 500) {
+    return "متن اطلاعیه نباید بیشتر از ۵۰۰ کاراکتر باشد.";
+  }
+  if (
+    !Number.isInteger(config.minVersionCode) ||
+    config.minVersionCode < 1 ||
+    config.minVersionCode > 999999
+  ) {
+    return "حداقل کد نسخه باید عدد صحیح معتبر باشد.";
+  }
+  return null;
+}
+
+export async function saveRemoteConfig(
+  db: Firestore,
+  config: RemoteAppConfig,
+  adminEmail: string
+): Promise<void> {
+  const err = validateRemoteConfig(config);
+  if (err) {
+    throw new Error(err);
+  }
+  const ref = doc(db, CONFIG_COLLECTION, CONFIG_DOCUMENT_ID);
+  await setDoc(
+    ref,
+    {
+      googleSignInEnabled: Boolean(config.googleSignInEnabled),
+      phoneOtpEnabled: Boolean(config.phoneOtpEnabled),
+      smsTemplateId: Math.trunc(config.smsTemplateId),
+      smsTemplateName: config.smsTemplateName.trim(),
+      smsOtpParamName: config.smsOtpParamName.trim(),
+      cloudSyncEnabled: Boolean(config.cloudSyncEnabled),
+      driveBackupEnabled: Boolean(config.driveBackupEnabled),
+      maintenanceMode: Boolean(config.maintenanceMode),
+      announcementText: config.announcementText.trim(),
+      minVersionCode: Math.trunc(config.minVersionCode),
+      updatedBy: adminEmail,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+}

@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -94,6 +95,7 @@ import com.example.data.db.TaskEntity
 import com.example.data.db.TaskStatus
 import com.example.data.repository.GoalProgressResult
 import com.example.ui.RoozchinUiState
+import com.example.ui.components.AccordionFormCard
 import com.example.ui.components.EditorFormCard
 import com.example.ui.components.RoozchinDatePickerDialog
 import com.example.ui.theme.CoralAccent
@@ -104,6 +106,7 @@ import java.util.UUID
 @Composable
 fun GoalsScreen(
     state: RoozchinUiState,
+    createGoalSignal: Int = 0,
     computeProgress: (GoalEntity) -> GoalProgressResult,
     onSaveGoal: (GoalEntity, List<MilestoneEntity>) -> Unit,
     onDeleteGoal: (String) -> Unit,
@@ -119,6 +122,16 @@ fun GoalsScreen(
 
     var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
+
+    LaunchedEffect(createGoalSignal) {
+        if (createGoalSignal > 0) {
+            editingGoal = GoalEntity(
+                id = UUID.randomUUID().toString(),
+                title = "",
+            )
+            isCreatingNew = true
+        }
+    }
 
     val milestonesByGoal = remember(state.milestones) {
         state.milestones.groupBy { it.goalId }.mapValues { (_, list) -> list.sortedBy { it.sortOrder } }
@@ -823,7 +836,17 @@ private fun GoalDetailEditorSheet(
                     }
                 }
 
-                EditorFormCard(icon = Icons.Default.TrackChanges, title = strings.goalProgressModeLabel) {
+                val progressSummary = when (progressMode) {
+                    GoalProgressMode.MILESTONES -> strings.progressModeMilestones
+                    GoalProgressMode.LINKED_TASKS -> strings.progressModeLinkedTasks
+                    GoalProgressMode.MANUAL -> "${strings.progressModeManual} (${PersianDigits.formatNumber((manualProgress * 100).toInt(), lang)}%)"
+                }
+                AccordionFormCard(
+                    icon = Icons.Default.TrackChanges,
+                    title = strings.goalProgressModeLabel,
+                    summary = progressSummary,
+                    testTag = "goal_accordion_progress",
+                ) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
                             GoalProgressMode.MILESTONES to strings.progressModeMilestones,
@@ -859,8 +882,13 @@ private fun GoalDetailEditorSheet(
                     }
                 }
 
-                EditorFormCard(icon = Icons.Default.Checklist, title = strings.milestonesLabel) {
-                    val displayedMilestones = if (isNew) draftMilestones else milestones
+                val displayedMilestones = if (isNew) draftMilestones else milestones
+                AccordionFormCard(
+                    icon = Icons.Default.Checklist,
+                    title = strings.milestonesLabel,
+                    summary = if (displayedMilestones.isNotEmpty()) PersianDigits.formatNumber(displayedMilestones.size, lang) else null,
+                    testTag = "goal_accordion_milestones",
+                ) {
                     displayedMilestones.forEach { ms ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -932,7 +960,12 @@ private fun GoalDetailEditorSheet(
                 }
 
                 if (!isNew && linkedTasks.isNotEmpty()) {
-                    EditorFormCard(icon = Icons.Default.Category, title = strings.linkedTasksLabel) {
+                    AccordionFormCard(
+                        icon = Icons.Default.Category,
+                        title = strings.linkedTasksLabel,
+                        summary = PersianDigits.formatNumber(linkedTasks.size, lang),
+                        testTag = "goal_accordion_linked_tasks",
+                    ) {
                         linkedTasks.forEach { t ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),

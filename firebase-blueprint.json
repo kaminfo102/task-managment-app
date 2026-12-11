@@ -159,6 +159,76 @@
         }
       },
       "required": ["userId", "title", "description", "category", "progressMode", "manualProgress", "createdAt", "updatedAt"]
+    },
+    "RemoteAppConfig": {
+      "title": "RemoteAppConfig",
+      "description": "Public non-secret runtime app settings managed externally by admin at /app_config/settings.",
+      "type": "object",
+      "properties": {
+        "googleSignInEnabled": {
+          "type": "boolean",
+          "description": "Enables or disables Gmail Google Sign-In in the Android client."
+        },
+        "phoneOtpEnabled": {
+          "type": "boolean",
+          "description": "Enables or disables Mobile Phone OTP (sms.ir) in the Android client."
+        },
+        "smsTemplateId": {
+          "type": "integer",
+          "description": "Active sms.ir Fast-Send verify template numeric ID (default 759122)."
+        },
+        "smsTemplateName": {
+          "type": "string",
+          "description": "Active sms.ir verify template label (default ksmk-otp)."
+        },
+        "smsOtpParamName": {
+          "type": "string",
+          "description": "Parameter key expected by the sms.ir verify template (default Code)."
+        },
+        "cloudSyncEnabled": {
+          "type": "boolean",
+          "description": "Enables or disables Firestore cloud sync actions in the Android client."
+        },
+        "driveBackupEnabled": {
+          "type": "boolean",
+          "description": "Enables or disables Google Drive backup & restore in the Android client."
+        },
+        "maintenanceMode": {
+          "type": "boolean",
+          "description": "Displays an active maintenance/service notice banner in the Android client."
+        },
+        "announcementText": {
+          "type": "string",
+          "description": "Optional live banner message pushed from the external Admin Panel (0..500 chars)."
+        },
+        "minVersionCode": {
+          "type": "integer",
+          "description": "Recommended minimum Android BuildConfig.VERSION_CODE."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Verified admin email that last updated the configuration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "googleSignInEnabled",
+        "phoneOtpEnabled",
+        "smsTemplateId",
+        "smsTemplateName",
+        "smsOtpParamName",
+        "cloudSyncEnabled",
+        "driveBackupEnabled",
+        "maintenanceMode",
+        "announcementText",
+        "minVersionCode",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -179,6 +249,12 @@
         "$ref": "#/entities/CloudGoal"
       },
       "description": "Authenticated user's synced goals."
+    },
+    "/app_config/{docId}": {
+      "schema": {
+        "$ref": "#/entities/RemoteAppConfig"
+      },
+      "description": "Admin-managed remote application configuration document (/app_config/settings)."
     }
   }
 }

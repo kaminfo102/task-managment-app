@@ -202,6 +202,7 @@ fun SettingsScreen(
     signedInAccountLabel: String? = null,
     onOpenCloudAccount: () -> Unit = {},
     onPromptDriveBackup: (String) -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalAppStrings.current
@@ -597,7 +598,7 @@ fun SettingsScreen(
                         StorageSectionCard(state.attachmentStorageBytes, lang, onCleanupOrphans)
                     }
                     if (matches(strings.sectionHelp, strings.aboutUsTitle, strings.aboutDeveloperName, strings.loadSampleDataAction, strings.replayOnboardingAction, strings.offlinePrivacyHelpText, "sample onboarding help about kamil whatsapp telegram")) {
-                        ToolsAndHelpContent(lang, prefs.sampleDataLoaded, onLoadSampleData, onClearSampleData, onReplayOnboarding, onSuppressNextAutoLock, onShowMessage)
+                        ToolsAndHelpContent(lang, prefs.sampleDataLoaded, onLoadSampleData, onClearSampleData, onReplayOnboarding, onSuppressNextAutoLock, onShowMessage, onOpenAbout)
                     }
                 }
             } else {
@@ -650,7 +651,7 @@ fun SettingsScreen(
                                 StorageSectionCard(state.attachmentStorageBytes, lang, onCleanupOrphans)
                             }
                             SettingsCategory.TOOLS -> {
-                                ToolsAndHelpContent(lang, prefs.sampleDataLoaded, onLoadSampleData, onClearSampleData, onReplayOnboarding, onSuppressNextAutoLock, onShowMessage)
+                                ToolsAndHelpContent(lang, prefs.sampleDataLoaded, onLoadSampleData, onClearSampleData, onReplayOnboarding, onSuppressNextAutoLock, onShowMessage, onOpenAbout)
                             }
                         }
                     }
@@ -1444,6 +1445,7 @@ private fun ToolsAndHelpContent(
     onReplayOnboarding: () -> Unit,
     onSuppressNextAutoLock: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -1578,6 +1580,15 @@ private fun ToolsAndHelpContent(
                 Icon(Icons.Default.Email, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("${strings.aboutEmailLabel}: mirzae.uast@gmail.com", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            OutlinedButton(
+                onClick = onOpenAbout,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().testTag("settings_open_about_btn"),
+            ) {
+                Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(strings.aboutFullPageAction, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

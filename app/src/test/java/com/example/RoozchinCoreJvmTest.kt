@@ -203,5 +203,105 @@ class RoozchinCoreJvmTest {
         assertTrue(TaskStatus.ACTIVE in statuses)
         assertTrue(TaskStatus.COMPLETED in statuses)
     }
+
+    @Test
+    fun `sms ir otp manager normalizes phone numbers checks secret guard and verifies otp`() = kotlinx.coroutines.runBlocking {
+        assertEquals("09123456789", com.example.core.cloud.SmsIrOtpManager.normalizeIranMobile("۰۹۱۲۳۴۵۶۷۸۹"))
+        assertEquals("09123456789", com.example.core.cloud.SmsIrOtpManager.normalizeIranMobile("+98 912-345-6789"))
+        assertEquals("09123456789", com.example.core.cloud.SmsIrOtpManager.normalizeIranMobile("989123456789"))
+        assertNull(com.example.core.cloud.SmsIrOtpManager.normalizeIranMobile("12345"))
+
+        val unconfiguredManager = com.example.core.cloud.SmsIrOtpManager(
+            apiKeyProvider = { "YOUR_SMS_IR_API_KEY" },
+        )
+        assertEquals(
+            com.example.core.cloud.SmsIrSendResult.MissingApiKey,
+            unconfiguredManager.sendOtp("09123456789"),
+        )
+
+        var capturedUrl = ""
+        var capturedKey = ""
+        var capturedBody = ""
+        var nowMillis = 1_000_000L
+        val mockManager = com.example.core.cloud.SmsIrOtpManager(
+            apiKeyProvider = { "test-api-key" },
+            timeProviderMillis = { nowMillis },
+            otpGenerator = { "654321" },
+            httpPostOverride = { url, key, body ->
+                capturedUrl = url
+                capturedKey = key
+                capturedBody = body
+                200 to """{"status":1,"message":"موفق","data":{"messageId":99}}"""
+            },
+        )
+
+        val sendResult = mockManager.sendOtp("+989123456789")
+        assertTrue(sendResult is com.example.core.cloud.SmsIrSendResult.Sent)
+        val sent = sendResult as com.example.core.cloud.SmsIrSendResult.Sent
+        assertEquals("09123456789", sent.normalizedMobile)
+        assertEquals("https://api.sms.ir/v1/send/verify", capturedUrl)
+        assertEquals("test-api-key", capturedKey)
+        assertTrue(capturedBody.contains("\"templateId\":759122"))
+        assertTrue(capturedBody.contains("654321"))
+
+        assertEquals(
+            com.example.core.cloud.SmsIrVerifyResult.InvalidCode,
+            mockManager.verifyOtp(sent.verificationId, "000000"),
+        )
+        assertEquals(
+            com.example.core.cloud.SmsIrVerifyResult.Verified("09123456789"),
+            mockManager.verifyOtp(sent.verificationId, "۶۵۴۳۲۱"),
+        )
+        assertEquals(
+            com.example.core.cloud.SmsIrVerifyResult.ExpiredOrMissing,
+            mockManager.verifyOtp(sent.verificationId, "654321"),
+        )
+
+        // Verify remote admin panel override changes templateId and parameter name
+        val overrideResult = mockManager.sendOtp(
+            rawPhone = "09123456789",
+            templateIdOverride = 998877,
+            otpParamNameOverride = "OtpToken",
+        )
+        assertTrue(overrideResult is com.example.core.cloud.SmsIrSendResult.Sent)
+        assertTrue(capturedBody.contains("\"templateId\":998877"))
+        assertTrue(capturedBody.contains("\"name\":\"OtpToken\""))
+    }
+
+    @Test
+    fun `remote app config parses safely and clamps out of range values`() {
+        val defaults = com.example.core.cloud.RemoteAppConfig.fromRawMap(null)
+        assertTrue(defaults.googleSignInEnabled)
+        assertTrue(defaults.phoneOtpEnabled)
+        assertEquals(759122L, defaults.smsTemplateId)
+        assertEquals("ksmk-otp", defaults.smsTemplateName)
+        assertEquals("Code", defaults.smsOtpParamName)
+
+        val custom = com.example.core.cloud.RemoteAppConfig.fromRawMap(
+            mapOf(
+                "googleSignInEnabled" to false,
+                "phoneOtpEnabled" to true,
+                "smsTemplateId" to -5,
+                "smsTemplateName" to "  custom-otp  ",
+                "smsOtpParamName" to "  Token ",
+                "cloudSyncEnabled" to false,
+                "driveBackupEnabled" to false,
+                "maintenanceMode" to true,
+                "announcementText" to "  بروزرسانی اضطراری  ",
+                "minVersionCode" to 5,
+            )
+        )
+        assertFalse(custom.googleSignInEnabled)
+        assertTrue(custom.phoneOtpEnabled)
+        assertEquals(1L, custom.smsTemplateId) // Clamped min to 1
+        assertEquals("custom-otp", custom.smsTemplateName)
+        assertEquals("Token", custom.smsOtpParamName)
+        assertFalse(custom.cloudSyncEnabled)
+        assertFalse(custom.driveBackupEnabled)
+        assertTrue(custom.maintenanceMode)
+        assertEquals("بروزرسانی اضطراری", custom.announcementText)
+        assertEquals(5L, custom.minVersionCode)
+    }
 }
+
 

@@ -81,6 +81,7 @@ data class UserPreferences(
     val reminderSoundUri: String = "",
     val reminderSoundTitle: String = "",
     val customFocusPresetsJson: String = "",
+    val verifiedPhoneNumber: String = "",
 ) {
     val customFocusPresets: List<CustomFocusPreset>
         get() = parseCustomFocusPresets(customFocusPresetsJson)
@@ -130,6 +131,7 @@ class UserPreferencesRepository(private val context: Context) {
         val REMINDER_SOUND_URI = stringPreferencesKey("reminder_sound_uri")
         val REMINDER_SOUND_TITLE = stringPreferencesKey("reminder_sound_title")
         val CUSTOM_FOCUS_PRESETS = stringPreferencesKey("custom_focus_presets")
+        val VERIFIED_PHONE_NUMBER = stringPreferencesKey("verified_phone_number")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { p ->
@@ -166,6 +168,7 @@ class UserPreferencesRepository(private val context: Context) {
             reminderSoundUri = p[Keys.REMINDER_SOUND_URI].orEmpty(),
             reminderSoundTitle = p[Keys.REMINDER_SOUND_TITLE].orEmpty(),
             customFocusPresetsJson = p[Keys.CUSTOM_FOCUS_PRESETS].orEmpty(),
+            verifiedPhoneNumber = p[Keys.VERIFIED_PHONE_NUMBER].orEmpty(),
         )
     }
 
@@ -236,6 +239,12 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { p ->
             p[Keys.PROFILE_AVATAR_PATH] = path
             p[Keys.PROFILE_AVATAR_UPDATED] = System.currentTimeMillis()
+        }
+    }
+
+    suspend fun setVerifiedPhoneNumber(phone: String) {
+        context.dataStore.edit { p ->
+            p[Keys.VERIFIED_PHONE_NUMBER] = phone.trim()
         }
     }
 

@@ -15,6 +15,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'mirzae.uast@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -69,6 +75,57 @@ service cloud.firestore {
         data.manualProgress is number && data.manualProgress >= 0.0 && data.manualProgress <= 1.0 &&
         isValidServerTimestamp(data.createdAt) &&
         isValidServerTimestamp(data.updatedAt);
+    }
+
+    function isValidRemoteAppConfig(data) {
+      return data.googleSignInEnabled is bool &&
+        data.phoneOtpEnabled is bool &&
+        data.smsTemplateId is int && data.smsTemplateId >= 1 && data.smsTemplateId <= 99999999 &&
+        data.smsTemplateName is string && data.smsTemplateName.size() >= 1 && data.smsTemplateName.size() <= 64 &&
+        data.smsOtpParamName is string && data.smsOtpParamName.size() >= 1 && data.smsOtpParamName.size() <= 32 &&
+        data.cloudSyncEnabled is bool &&
+        data.driveBackupEnabled is bool &&
+        data.maintenanceMode is bool &&
+        data.announcementText is string && data.announcementText.size() <= 500 &&
+        data.minVersionCode is int && data.minVersionCode >= 1 && data.minVersionCode <= 999999 &&
+        data.updatedBy is string && data.updatedBy == request.auth.token.email && data.updatedBy.size() <= 160 &&
+        isValidServerTimestamp(data.updatedAt);
+    }
+
+    match /app_config/{docId} {
+      allow get: if docId == 'settings' && isValidId(docId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        docId == 'settings' &&
+        incoming().keys().hasAll([
+          'googleSignInEnabled', 'phoneOtpEnabled',
+          'smsTemplateId', 'smsTemplateName', 'smsOtpParamName',
+          'cloudSyncEnabled', 'driveBackupEnabled',
+          'maintenanceMode', 'announcementText', 'minVersionCode',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'googleSignInEnabled', 'phoneOtpEnabled',
+          'smsTemplateId', 'smsTemplateName', 'smsOtpParamName',
+          'cloudSyncEnabled', 'driveBackupEnabled',
+          'maintenanceMode', 'announcementText', 'minVersionCode',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        isValidRemoteAppConfig(incoming());
+
+      allow update: if isAdmin() &&
+        docId == 'settings' &&
+        isValidRemoteAppConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'googleSignInEnabled', 'phoneOtpEnabled',
+          'smsTemplateId', 'smsTemplateName', 'smsOtpParamName',
+          'cloudSyncEnabled', 'driveBackupEnabled',
+          'maintenanceMode', 'announcementText', 'minVersionCode',
+          'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
 
     match /users/{userId} {

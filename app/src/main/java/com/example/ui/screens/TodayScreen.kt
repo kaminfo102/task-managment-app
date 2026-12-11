@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
@@ -51,6 +53,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.cloud.RemoteAppConfig
 import com.example.core.date.CivilDate
 import com.example.core.date.PersianDigits
 import com.example.core.l10n.AppLanguage
@@ -112,7 +116,9 @@ fun TodayScreen(
     onSetTaskStatus: (TaskEntity, TaskStatus) -> Unit,
     onOpenProfile: () -> Unit,
     isCloudSignedIn: Boolean = false,
+    remoteConfig: RemoteAppConfig = RemoteAppConfig(),
     onOpenCloudAccount: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     val lang = LocalAppLanguage.current
     val strings = LocalAppStrings.current
@@ -120,6 +126,7 @@ fun TodayScreen(
     val today = remember { CivilDate.today() }
     var showFilters by remember { mutableStateOf(false) }
     var quickTab by rememberSaveable { mutableStateOf(TodayQuickTab.TODAY) }
+    var dismissedAnnouncement by rememberSaveable(remoteConfig.announcementText) { mutableStateOf(false) }
 
     val isDarkTheme = when (state.preferences.themeMode) {
         ThemeMode.DARK -> true
@@ -284,7 +291,9 @@ fun TodayScreen(
                         onClick = onOpenCloudAccount,
                         shape = RoundedCornerShape(12.dp),
                         color = if (isCloudSignedIn) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.testTag("today_cloud_account_btn"),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("today_cloud_account_btn"),
                     ) {
                         Box(
                             modifier = Modifier.padding(8.dp),
@@ -296,6 +305,90 @@ fun TodayScreen(
                                 tint = if (isCloudSignedIn) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenAbout,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("today_about_help_btn"),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                contentDescription = strings.aboutUsTitle,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Admin Maintenance / Announcement Banner (controlled from External Admin Panel)
+        val hasAnnouncement = remoteConfig.announcementText.isNotBlank() && !dismissedAnnouncement
+        if (remoteConfig.maintenanceMode || hasAnnouncement) {
+            item {
+                val isMaint = remoteConfig.maintenanceMode
+                Surface(
+                    color = if (isMaint) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("today_admin_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isMaint) Icons.Default.WarningAmber else Icons.Default.Campaign,
+                            contentDescription = null,
+                            tint = if (isMaint) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = if (isMaint) strings.adminMaintenanceTitle else strings.adminAnnouncementLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isMaint) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = if (isMaint && remoteConfig.announcementText.isBlank()) {
+                                    strings.adminMaintenanceBody
+                                } else {
+                                    remoteConfig.announcementText
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isMaint) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        if (!isMaint) {
+                            IconButton(
+                                onClick = { dismissedAnnouncement = true },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = strings.dismissLabel,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }

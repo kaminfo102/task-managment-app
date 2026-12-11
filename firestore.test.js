@@ -284,3 +284,88 @@ test("Security rules block cross-user reads/writes, ghost fields, future timesta
       })
   );
 });
+
+test("RemoteAppConfig (/app_config/settings): only verified admin writes; client can get settings only; spoof & ghost writes blocked", async () => {
+  const adminEmail = "mirzae.uast@gmail.com";
+  const now = new Date(Date.now() - 1000);
+  const validConfig = {
+    googleSignInEnabled: true,
+    phoneOtpEnabled: true,
+    smsTemplateId: 759122,
+    smsTemplateName: "ksmk-otp",
+    smsOtpParamName: "Code",
+    cloudSyncEnabled: true,
+    driveBackupEnabled: true,
+    maintenanceMode: false,
+    announcementText: "نسخه جدید روزچین منتشر شد!",
+    minVersionCode: 3,
+    updatedBy: adminEmail,
+    updatedAt: now,
+  };
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const regularUserDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const spoofedAdminDb = testEnv
+    .authenticatedContext("spoof_uid", { email: adminEmail, email_verified: false })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid", { email: adminEmail, email_verified: true })
+    .firestore();
+
+  // Unauthenticated / non-admin / unverified-admin writes fail
+  await assertFails(unauthDb.collection("app_config").doc("settings").set(validConfig));
+  await assertFails(regularUserDb.collection("app_config").doc("settings").set(validConfig));
+  await assertFails(spoofedAdminDb.collection("app_config").doc("settings").set(validConfig));
+
+  // Unauthenticated & regular user cannot list collection or read arbitrary docs
+  await assertFails(unauthDb.collection("app_config").get());
+  await assertFails(regularUserDb.collection("app_config").get());
+  await assertFails(regularUserDb.collection("app_config").doc("other_doc").get());
+
+  // Verified admin creates /app_config/settings
+  await assertSucceeds(adminDb.collection("app_config").doc("settings").set(validConfig));
+  await assertSucceeds(adminDb.collection("app_config").get());
+
+  // Clients (signed-in or unauthenticated before login) can read public non-secret /app_config/settings
+  await assertSucceeds(unauthDb.collection("app_config").doc("settings").get());
+  await assertSucceeds(regularUserDb.collection("app_config").doc("settings").get());
+
+  // Verified admin partial update succeeds
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("settings").update({
+      phoneOtpEnabled: false,
+      smsTemplateId: 880111,
+      updatedBy: adminEmail,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Regular user cannot update settings
+  await assertFails(
+    regularUserDb.collection("app_config").doc("settings").update({
+      maintenanceMode: true,
+      updatedBy: "alice@example.com",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin rejects ghost fields, negative smsTemplateId, and delete
+  await assertFails(
+    adminDb.collection("app_config").doc("settings").update({
+      smsIrApiKeySecret: "must_never_be_stored",
+      updatedBy: adminEmail,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("settings").update({
+      smsTemplateId: 0,
+      updatedBy: adminEmail,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(adminDb.collection("app_config").doc("settings").delete());
+});
+

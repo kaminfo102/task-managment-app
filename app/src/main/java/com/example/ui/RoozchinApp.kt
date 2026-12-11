@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,6 +89,9 @@ import com.example.core.cloud.CloudSyncViewModel
 import com.example.core.cloud.DriveAuthOutcome
 import com.example.core.cloud.FirestoreSyncRepository
 import com.example.core.cloud.GoogleDriveBackupManager
+import com.example.core.cloud.RemoteAppConfig
+import com.example.core.cloud.RemoteAppConfigRepository
+import com.example.core.cloud.SmsIrOtpManager
 import com.example.core.cloud.authStateFlow
 import com.example.core.date.CivilDate
 import com.example.core.l10n.LocalAppLanguage
@@ -95,6 +99,7 @@ import com.example.core.l10n.LocalAppStrings
 import com.example.core.l10n.stringsFor
 import com.example.data.db.TaskEntity
 import com.example.data.db.TaskStatus
+import com.example.ui.components.AboutUsDialog
 import com.example.ui.components.AccountAuthDialog
 import com.example.ui.components.FocusTimerSheet
 import com.example.ui.components.ProfileEditorSheet
@@ -207,17 +212,24 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
             val appScope = rememberCoroutineScope()
             val authUser by remember { Firebase.auth.authStateFlow() }
                 .collectAsStateWithLifecycle(initialValue = CloudAuthManager.currentUser())
-            val signedInLabel = remember(authUser) {
+            val isAnySignedIn = authUser != null || prefs.verifiedPhoneNumber.isNotBlank()
+            val signedInLabel = remember(authUser, prefs.verifiedPhoneNumber) {
                 authUser?.let { u ->
                     u.email?.takeIf { it.isNotBlank() }
                         ?: u.phoneNumber?.takeIf { it.isNotBlank() }
                         ?: u.displayName?.takeIf { it.isNotBlank() }
                         ?: u.uid.take(8)
-                }
+                } ?: prefs.verifiedPhoneNumber.takeIf { it.isNotBlank() }
             }
 
+            val smsIrOtpManager = remember { SmsIrOtpManager() }
+            val remoteConfigRepo = remember(context) { RemoteAppConfigRepository(context) }
+            val remoteConfig by remember(remoteConfigRepo) { remoteConfigRepo.observeConfig() }
+                .collectAsStateWithLifecycle(initialValue = RemoteAppConfig())
+
             // Silent background Credential Manager auto sign-in on startup (one credential option)
-            LaunchedEffect(Unit) {
+            LaunchedEffect(remoteConfig.googleSignInEnabled) {
+                if (!remoteConfig.googleSignInEnabled) return@LaunchedEffect
                 val cm = CredentialManager.create(context)
                 CloudAuthManager.attemptAutoSignIn(
                     context = context,
@@ -235,6 +247,8 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
             var showFocusSheet by remember { mutableStateOf(false) }
             var showProfileSheet by remember { mutableStateOf(false) }
             var showAccountDialog by remember { mutableStateOf(false) }
+            var showAboutDialog by remember { mutableStateOf(false) }
+            var goalCreateSignal by remember { mutableIntStateOf(0) }
 
             val driveManager = remember { GoogleDriveBackupManager() }
             var isDriveBusy by remember { mutableStateOf(false) }
@@ -372,13 +386,20 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                 }
             }
 
-            val openQuickAdd = {
-                val prefillDay = if (currentRoute?.contains("CalendarRoute") == true) {
-                    state.selectedCalendarDay.epochDay
+            val isOnGoals = currentRoute?.contains("GoalsRoute") == true
+            val quickAddDescription = if (isOnGoals) strings.addGoal else strings.addTask
+
+            val openQuickAdd: () -> Unit = {
+                if (isOnGoals) {
+                    goalCreateSignal++
                 } else {
-                    CivilDate.today().epochDay
+                    val prefillDay = if (currentRoute?.contains("CalendarRoute") == true) {
+                        state.selectedCalendarDay.epochDay
+                    } else {
+                        CivilDate.today().epochDay
+                    }
+                    editorTarget = EditorTarget(initialDateEpochDay = prefillDay)
                 }
-                editorTarget = EditorTarget(initialDateEpochDay = prefillDay)
             }
 
             val navigateToRoute: (Any) -> Unit = { routeObj ->
@@ -405,14 +426,14 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                     floatingActionButton = {
-                        if (isWideScreen && currentRoute?.contains("SettingsRoute") != true) {
+                        if (isWideScreen) {
                             FloatingActionButton(
                                 onClick = openQuickAdd,
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.testTag("fab_quick_add"),
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = strings.addTask)
+                                Icon(Icons.Default.Add, contentDescription = quickAddDescription)
                             }
                         }
                     },
@@ -450,7 +471,7 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                         )
                                     }
 
-                                    // Center Floating Mint '+' Button (Image 1 Screen 2)
+                                    // Center Floating Mint '+' Button (creates Goal when on Goals tab, Task otherwise)
                                     Box(
                                         modifier = Modifier.weight(1f),
                                         contentAlignment = Alignment.Center,
@@ -467,7 +488,7 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Add,
-                                                contentDescription = strings.addTask,
+                                                contentDescription = quickAddDescription,
                                                 modifier = Modifier.size(26.dp),
                                             )
                                         }
@@ -549,8 +570,10 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                     },
                                     onSetTaskStatus = viewModel::setTaskStatus,
                                     onOpenProfile = { showProfileSheet = true },
-                                    isCloudSignedIn = authUser != null,
+                                    isCloudSignedIn = isAnySignedIn,
+                                    remoteConfig = remoteConfig,
                                     onOpenCloudAccount = { showAccountDialog = true },
+                                    onOpenAbout = { showAboutDialog = true },
                                 )
                             }
 
@@ -590,6 +613,7 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                 val repo = (context.applicationContext as com.example.RoozchinApplication).roozchinRepository
                                 GoalsScreen(
                                     state = state,
+                                    createGoalSignal = goalCreateSignal,
                                     computeProgress = { g -> repo.computeGoalProgress(g, state.milestones, state.tasks) },
                                     onSaveGoal = viewModel::saveGoal,
                                     onDeleteGoal = viewModel::deleteGoal,
@@ -678,13 +702,16 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                                     signedInAccountLabel = signedInLabel,
                                     onOpenCloudAccount = { showAccountDialog = true },
                                     onPromptDriveBackup = { mode ->
-                                        if (authUser == null) {
+                                        if (!remoteConfig.driveBackupEnabled) {
+                                            viewModel.showMessage(strings.cloudFeatureDisabledByAdmin)
+                                        } else if (authUser == null) {
                                             showAccountDialog = true
                                             viewModel.showMessage(strings.driveSignInRequiredMsg)
                                         } else {
                                             drivePromptMode = mode
                                         }
                                     },
+                                    onOpenAbout = { showAboutDialog = true },
                                 )
                             }
                         }
@@ -791,6 +818,9 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
             if (showAccountDialog) {
                 AccountAuthDialog(
                     currentUser = authUser,
+                    verifiedPhone = prefs.verifiedPhoneNumber,
+                    smsIrOtpManager = smsIrOtpManager,
+                    remoteConfig = remoteConfig,
                     cloudState = cloudState,
                     isCloudBusy = isCloudBusy,
                     isDriveBusy = isDriveBusy,
@@ -798,6 +828,9 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                     onShowMessage = viewModel::showMessage,
                     onSignedIn = { user ->
                         viewModel.syncAuthIdentityToLocalProfileIfEmpty(user.displayName, user.email)
+                    },
+                    onPhoneSignedIn = { mobile ->
+                        viewModel.setVerifiedPhoneNumber(mobile)
                     },
                     onSyncToCloud = {
                         val user = authUser
@@ -808,7 +841,7 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                             val profile = viewModel.buildCurrentCloudProfile(
                                 uid = user.uid,
                                 authEmail = user.email,
-                                authPhone = user.phoneNumber,
+                                authPhone = user.phoneNumber ?: prefs.verifiedPhoneNumber.takeIf { it.isNotBlank() },
                                 authDisplayName = user.displayName,
                             )
                             cvm.syncToCloud(profile, state.tasks, state.goals) { result ->
@@ -849,6 +882,7 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                         }
                     },
                     onSignOut = {
+                        viewModel.setVerifiedPhoneNumber("")
                         CloudAuthManager.signOut(
                             context = context,
                             scope = appScope,
@@ -858,6 +892,14 @@ fun RoozchinApp(viewModel: RoozchinViewModel) {
                         )
                     },
                     onDismiss = { showAccountDialog = false },
+                )
+            }
+
+            if (showAboutDialog) {
+                AboutUsDialog(
+                    onSuppressNextAutoLock = viewModel::suppressNextAutoLock,
+                    onShowMessage = viewModel::showMessage,
+                    onDismiss = { showAboutDialog = false },
                 )
             }
 

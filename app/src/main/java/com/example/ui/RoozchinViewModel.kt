@@ -1107,4 +1107,10 @@ class RoozchinViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    fun setVerifiedPhoneNumber(phone: String) {
+        viewModelScope.launch {
+            prefsRepo.setVerifiedPhoneNumber(phone)
+        }
+    }
 }
